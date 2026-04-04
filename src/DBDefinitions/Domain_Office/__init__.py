@@ -6,6 +6,8 @@ from .DigitalSubmissionSectionModel import DigitalSubmissionSectionModel
 from .DigitalSubmissionModel import DigitalSubmissionModel
 
 from .DigitalFormFieldPermissionModel import DigitalFormFieldPermissionModel
+from .DigitalFormPermissionModel import DigitalFormPermissionModel
+from .DigitalFormSectionPermissionModel import DigitalFormSectionPermissionModel
 
 from .DocumentModel import DocumentModel
 from .DocumentTypeModel import DocumentTypeModel

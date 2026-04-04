@@ -39,6 +39,7 @@ DigitalFormSectionGQLModel = typing.Annotated["DigitalFormSectionGQLModel", stra
 DigitalFormSectionInputFilter = typing.Annotated["DigitalFormSectionInputFilter", strawberry.lazy(".DigitalFormSectionGQLModel")]
 DigitalSubmissionGQLModel = typing.Annotated["DigitalSubmissionGQLModel", strawberry.lazy(".DigitalSubmissionGQLModel")]
 DigitalSubmissionInputFilter = typing.Annotated["DigitalSubmissionInputFilter", strawberry.lazy(".DigitalSubmissionGQLModel")]
+DigitalFormPermissionGQLModel = typing.Annotated["DigitalFormPermissionGQLModel", strawberry.lazy(".DigitalFormPermissionGQLModel")]
 
 @createInputs2
 class DigitalFormInputFilter:
@@ -53,14 +54,34 @@ class DigitalFormInputFilter:
 
 @strawberry.federation.type(
     keys=["id"], description="""Represents a digital form used to capture user input.
-Defines the overall structure of the form and stores its submissions."""
+Defines the overall structure of the form it does not contain filled data."""
 )
 class DigitalFormGQLModel(BaseGQLModel, DocumentInterfaceGQLModel):
     @classmethod
     def getLoader(cls, info: strawberry.types.Info):
         return getLoadersFromInfo(info).DigitalFormModel
 
-
+    @classmethod
+    async def permissions(
+        cls, 
+        *,
+        info: strawberry.types.Info, 
+        id: IDType,
+        state_id: typing.Optional[IDType] = None
+    ) -> typing.Set[IDType]:
+        """
+        Returns set of role_type_ids, which have permission to do operation 
+        defined by state_id in form defined by form_id
+        """
+        from .DigitalFormPermissionGQLModel import DigitalFormPermissionGQLModel
+        loader = DigitalFormPermissionGQLModel.getLoader(info=info)
+        db_rows = await loader.filter_by(form_id=id)
+        role_type_ids = set(
+            row.role_type_id for row in db_rows 
+            if (row.role_type_id is not None) and (row.state_id == state_id or state_id is None)
+        )
+        return role_type_ids
+    
     @strawberry.field(
         description="""Digital Document sections""",
         permission_classes=[
@@ -87,7 +108,7 @@ class DigitalFormGQLModel(BaseGQLModel, DocumentInterfaceGQLModel):
     # )
 
     all_sections: typing.List["DigitalFormSectionGQLModel"] = strawberry.field(
-        description="""Digital Document sections regadless structure of document""",
+        description="""Digital Document sections regadless structure of document (all subsections, nested sections, ...)""",
         permission_classes=[
             OnlyForAuthentized
         ],
@@ -129,6 +150,30 @@ class DigitalFormGQLModel(BaseGQLModel, DocumentInterfaceGQLModel):
         ],
         resolver=VectorResolver["DigitalSubmissionGQLModel"](fkey_field_name="form_id", whereType=DigitalSubmissionInputFilter)
     )
+
+
+    @strawberry.field(
+        description="""Permissions for sections in this form""",
+        permission_classes=[
+            OnlyForAuthentized
+        ],
+    )
+    async def permissions(self, info: strawberry.types.Info) -> typing.List["DigitalFormPermissionGQLModel"]:
+        from .DigitalFormPermissionGQLModel import DigitalFormPermissionGQLModel
+        loader = DigitalFormPermissionGQLModel.getLoader(info)
+        db_rows = await loader.filter_by(form_id=self.id)
+        #TODO optimize filtering at loader level
+        results = (r for r in db_rows if r.form_id is not None)
+        return (DigitalFormPermissionGQLModel.from_dataclass(row) for row in results)
+    
+
+    # permissions: typing.List["DigitalFormPermissionGQLModel"] = strawberry.field(
+    #     description="""Permissions for this form""",
+    #     permission_classes=[
+    #         OnlyForAuthentized
+    #     ],
+    #     resolver=VectorResolver["DigitalFormPermissionGQLModel"](fkey_field_name="form_id", whereType=None)
+    # )
 
 @strawberry.type(
     description=""""""

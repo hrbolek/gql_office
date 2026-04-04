@@ -41,6 +41,7 @@ from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
 DigitalFormGQLModel = typing.Annotated["DigitalFormGQLModel", strawberry.lazy(".DigitalFormGQLModel")]
 DigitalFormFieldGQLModel = typing.Annotated["DigitalFormFieldGQLModel", strawberry.lazy(".DigitalFormFieldGQLModel")]
 DigitalFormFieldInputFilter = typing.Annotated["DigitalFormFieldInputFilter", strawberry.lazy(".DigitalFormFieldGQLModel")]
+DigitalFormSectionPermissionGQLModel = typing.Annotated["DigitalFormSectionPermissionGQLModel", strawberry.lazy(".DigitalFormSectionPermissionGQLModel")]
 
 @createInputs2
 class DigitalFormSectionInputFilter:
@@ -60,6 +61,40 @@ class DigitalFormSectionGQLModel(BaseGQLModel):
     @classmethod
     def getLoader(cls, info: strawberry.types.Info):
         return getLoadersFromInfo(info).DigitalFormSectionModel
+
+    @classmethod
+    async def permissions(
+        cls, 
+        *,
+        info: strawberry.types.Info, 
+        id: IDType,
+        state_id: typing.Optional[IDType] = None
+    ) -> typing.Set[IDType]:
+        """
+        Get role type ids which have permissions for this form section in the given state. 
+        If state_id is None, get role type ids which have permissions for this form section in any state.
+        If there are no permissions defined for this form section, get permissions from the form.
+        """
+        from .DigitalFormSectionPermissionGQLModel import DigitalFormSectionPermissionGQLModel
+        loader = DigitalFormSectionPermissionGQLModel.getLoader(info=info)
+        db_rows = await loader.filter_by(form_section_id=id)
+        role_type_ids = set(
+            row.role_type_id for row in db_rows 
+            if (row.role_type_id is not None) and (row.state_id == state_id or state_id is None)
+        )
+        if state_id is None:
+            return role_type_ids
+        if role_type_ids:
+            return role_type_ids
+        section_loader = cls.getLoader(info=info)
+        section_db_row = await section_loader.get(id=id)
+        assert section_db_row is not None, "Form section not found"
+        section_id = section_db_row.section_id
+        if section_id is not None:
+            return await cls.permissions(info=info, id=section_id, state_id=state_id)
+        form_id = section_db_row.form_id
+        from .DigitalFormGQLModel import DigitalFormGQLModel
+        return await DigitalFormGQLModel.permissions(info=info, id=form_id, state_id=state_id)
 
     name: typing.Optional[str] = strawberry.field(
         default=None,
@@ -206,7 +241,26 @@ class DigitalFormSectionGQLModel(BaseGQLModel):
         ]
     )
 
-
+    permissions: typing.List["DigitalFormSectionPermissionGQLModel"] = strawberry.field(
+        description="Permissions for this form section",
+        permission_classes=[
+            OnlyForAuthentized
+        ],
+        resolver=VectorResolver["DigitalFormSectionPermissionGQLModel"](fkey_field_name="form_section_id", whereType=None)
+    )
+    
+    @strawberry.field(
+        description=""""form section or document """,
+        permission_classes=[
+            OnlyForAuthentized
+        ]
+    )
+    async def permissions(self, info: strawberry.types.Info) -> typing.List["DigitalFormSectionPermissionGQLModel"]:
+        from .DigitalFormSectionPermissionGQLModel import DigitalFormSectionPermissionGQLModel
+        loader = DigitalFormSectionPermissionGQLModel.getLoader(info)
+        db_rows = await loader.filter_by(form_section_id=self.id)
+        return [DigitalFormSectionPermissionGQLModel.from_dataclass(row) for row in db_rows]
+    
 
 @strawberry.interface(
     description=""""""

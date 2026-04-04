@@ -28,9 +28,9 @@ from uoishelpers.resolvers import (
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
 
 from src.GraphTypeDefinitions.Domain_UG.StateGQLModel import StateGQLModel
-from src.GraphTypeDefinitions.Domain_UG.RoletTypeGQLModel import RoletTypeGQLModel
+from src.GraphTypeDefinitions.Domain_UG.RoletTypeGQLModel import RoleTypeGQLModel
 
-DigitalFormFieldGQLModel = typing.Annotated["DigitalFormFieldGQLModel", strawberry.lazy(".DigitalFormFieldGQLModel")]
+DigitalFormGQLModel = typing.Annotated["DigitalFormGQLModel", strawberry.lazy(".DigitalFormGQLModel")]
 
 @strawberry.federation.type(
     keys=["id"], description="""Represents a permission for the field in a digital form."""
@@ -48,7 +48,7 @@ class DigitalFormFieldPermissionGQLModel(BaseGQLModel):
 
     form_field: typing.Optional["DigitalFormFieldGQLModel"] = strawberry.field(
         description="The form field this permission applies to.",       
-        resolver=ScalarResolver["DigitalFormFieldGQLModel"](fkey_field_name="form_id")
+        resolver=ScalarResolver["DigitalFormFieldGQLModel"](fkey_field_name="form_field_id")
     )
 
     state: typing.Optional["StateGQLModel"] = strawberry.field(
@@ -56,7 +56,7 @@ class DigitalFormFieldPermissionGQLModel(BaseGQLModel):
         resolver=ScalarResolver["StateGQLModel"](fkey_field_name="state_id")
     )
 
-    role_type: typing.Optional["RoletTypeGQLModel"] = strawberry.field(
+    role_type: typing.Optional["RoleTypeGQLModel"] = strawberry.field(
         description="The role type this permission applies to.",
-        resolver=ScalarResolver["RoletTypeGQLModel"](fkey_field_name="role_type_id")
+        resolver=ScalarResolver["RoleTypeGQLModel"](fkey_field_name="role_type_id")
     )

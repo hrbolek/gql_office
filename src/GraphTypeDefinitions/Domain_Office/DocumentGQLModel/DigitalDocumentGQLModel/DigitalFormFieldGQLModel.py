@@ -39,6 +39,7 @@ from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
 
 DigitalFormSectionGQLModel = typing.Annotated["DigitalFormSectionGQLModel", strawberry.lazy(".DigitalFormSectionGQLModel")]
 DigitalFormGQLModel = typing.Annotated["DigitalFormGQLModel", strawberry.lazy(".DigitalFormGQLModel")]
+DigitalFormFieldPermissionGQLModel = typing.Annotated["DigitalFormFieldPermissionGQLModel", strawberry.lazy(".DigitalFormFieldPermissionGQLModel")]
 
 @createInputs2
 class DigitalFormFieldInputFilter:
@@ -57,6 +58,47 @@ class DigitalFormFieldGQLModel(BaseGQLModel):
     @classmethod
     def getLoader(cls, info: strawberry.types.Info):
         return getLoadersFromInfo(info).DigitalFormFieldModel
+
+    @classmethod
+    async def permissions(
+        cls, 
+        *,
+        info: strawberry.types.Info, 
+        id: IDType,
+        state_id: typing.Optional[IDType] = None
+    ) -> typing.Set[IDType]:
+        """
+        Metoda pro vyhodnoceni opravneni pristupu k danemu policku formulare, 
+        vraci mnozinu id roli, ktere maji pristup. 
+        Pokud jsou definovana opravneni pro pole, vraci se na zaklade nich, pokud nejsou, hledaji se opravneni pro sekci, pokud nejsou, hledaji se opravneni pro formular.
+        """
+        from .DigitalFormFieldPermissionGQLModel import DigitalFormFieldPermissionGQLModel
+        loader = DigitalFormFieldPermissionGQLModel.getLoader(info=info)
+        db_rows = await loader.filter_by(form_field_id=id)
+        role_type_ids = set(
+            row.role_type_id for row in db_rows 
+            if (row.role_type_id is not None) and (row.state_id == state_id or state_id is None)
+        )
+        if state_id is None:
+            return role_type_ids
+        if role_type_ids:
+            return role_type_ids
+        field_loader = cls.getLoader(info=info)
+        field_db_row = await field_loader.load(id)
+        assert field_db_row is not None, "Form field not found"
+        if field_db_row is None:
+            return set()
+        form_section_id = field_db_row.form_section_id
+        if form_section_id is None:
+            return set()
+        
+        from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
+        return await DigitalFormSectionGQLModel.permissions(
+            info=info,
+            id=form_section_id,
+            state_id=state_id
+        )
+
 
     name: typing.Optional[str] = strawberry.field(
         description="""name for reference, must be unique and must start with a lower letter""",
@@ -179,6 +221,26 @@ Example: "price * quantity" where "price" and "quantity" reference other fields.
             OnlyForAuthentized
         ]
     )
+
+    # permissions: typing.List["DigitalFormFieldPermissionGQLModel"] = strawberry.field(
+    #     description="Permissions for this form field",
+    #     permission_classes=[
+    #         OnlyForAuthentized
+    #     ],
+    #     resolver=VectorResolver["DigitalFormFieldPermissionGQLModel"](fkey_field_name="form_id", whereType=None)
+    # )
+
+    @strawberry.field(
+        description=""""Permissions for this form field""",
+        permission_classes=[
+            OnlyForAuthentized
+        ]
+    )
+    async def permissions(self, info: strawberry.types.Info) -> typing.List["DigitalFormFieldPermissionGQLModel"]:
+        from .DigitalFormFieldPermissionGQLModel import DigitalFormFieldPermissionGQLModel
+        loader = DigitalFormFieldPermissionGQLModel.getLoader(info=info)
+        db_rows = await loader.filter_by(form_id=self.id)
+        return [DigitalFormFieldPermissionGQLModel.from_dataclass(row) for row in db_rows]
 
 @strawberry.type(
     description=""

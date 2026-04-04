@@ -5,6 +5,8 @@ from src.DBDefinitions import BaseModel
 from src.DBDefinitions import (
     DigitalFormFieldModel,
     DigitalFormFieldPermissionModel,
+    DigitalFormSectionPermissionModel,
+    DigitalFormPermissionModel,
     DigitalFormModel,
     DigitalFormSectionModel,
     DigitalSubmissionFieldModel,
@@ -183,7 +185,10 @@ class LoaderMap(LoaderMapBase[BaseModel]):
     HistoryModel: IDLoader[src.DBDefinitions.HistoryModel] = None
     RequestModel: IDLoader[src.DBDefinitions.RequestModel] = None
     RequestTypeModel: IDLoader[src.DBDefinitions.RequestTypeModel] = None
+
     DigitalFormFieldPermissionModel: IDLoader[src.DBDefinitions.DigitalFormFieldPermissionModel] = None
+    DigitalFormSectionPermissionModel: IDLoader[src.DBDefinitions.DigitalFormSectionPermissionModel] = None
+    DigitalFormPermissionModel: IDLoader[src.DBDefinitions.DigitalFormPermissionModel] = None
 
     def __init__(self, session):
         super().__init__(session)
@@ -205,8 +210,10 @@ class LoaderMap(LoaderMapBase[BaseModel]):
         self.HistoryModel = self.get(HistoryModel)
         self.RequestModel = self.get(RequestModel)
         self.RequestTypeModel = self.get(RequestTypeModel)
-        self.DigitalFormFieldPermissionModel = self.get(DigitalFormFieldPermissionModel)
 
+        self.DigitalFormFieldPermissionModel = self.get(DigitalFormFieldPermissionModel)
+        self.DigitalFormSectionPermissionModel = self.get(DigitalFormSectionPermissionModel)
+        self.DigitalFormPermissionModel = self.get(DigitalFormPermissionModel)
         # print(f"LoaderMap created with session: {session}")
 
 def createLoadersContext(session):

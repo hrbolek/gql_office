@@ -22,7 +22,10 @@ from .Domain_Office import (
     DigitalSubmissionFieldModel,
     DigitalSubmissionSectionModel,
     DigitalSubmissionModel,
+
     DigitalFormFieldPermissionModel,
+    DigitalFormPermissionModel,
+    DigitalFormSectionPermissionModel,
     
     DocumentModel,
     DocumentTypeModel,
