@@ -7,7 +7,9 @@ from sqlalchemy import (
     String,
     DateTime,
     ForeignKey,
+    func
 )
+
 from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -64,11 +66,9 @@ class EventModel(BaseModel):
 
     @valid.expression
     def valid(cls):
-        """Defines the SQL expression for the 'valid' property."""
-        now = datetime.datetime.utcnow()
         return sqlalchemy.and_(
-            sqlalchemy.or_(cls.startdate <= now, cls.startdate.is_(None)),  # Valid if startdate is in the past or missing
-            sqlalchemy.or_(cls.enddate >= now, cls.enddate.is_(None))       # Valid if enddate is in the future or missing
+            sqlalchemy.or_(cls.startdate <= func.now(), cls.startdate.is_(None)),
+            sqlalchemy.or_(cls.enddate >= func.now(), cls.enddate.is_(None))
         )
 
 
