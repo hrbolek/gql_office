@@ -317,7 +317,7 @@ class FacilityDeleteGQLModel:
 )
 class FacilityMutation:
 
-    @strawberry.field(
+    @strawberry.mutation(
         description="Insert a facility under master facility.",
         permission_classes=[
             OnlyForAuthentized
@@ -325,7 +325,7 @@ class FacilityMutation:
         extensions=[
             UserAccessControlExtension[InsertError, FacilityGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
             UserRoleProviderExtension[InsertError, FacilityGQLModel](),
@@ -337,36 +337,67 @@ class FacilityMutation:
         ]
     )
     async def facility_insert(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         facility: FacilityInsertGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[FacilityGQLModel, InsertError[FacilityGQLModel]]:
-        # TODO create rbacobject_id for the new facility based on provided master_facility_id and rbacobject_id of the master facility, then set it to the new facility, so the new facility is properly connected to RBAC hierarchy and permissions are properly applied to it without need to reload the whole tree of facilities
-        return await Insert[FacilityGQLModel].DoItSafeWay(info=info, entity=facility)
-    
-    @strawberry.field(
-        description="Insert a facility without master facility. ",
+        FacilityService = info.ServiceCtx.Services.FacilityService
+
+        result = await FacilityService.ExecuteServiceMethod(
+            FacilityService.Create(
+                ctx=info.ServiceCtx,
+                entity=facility
+            ),
+            Error=FacilityService.CreateErrorCallback(
+                ErrorClass=InsertError[FacilityGQLModel],
+                code="dfc1e771-2d8f-4f5e-90a2-8db361034d7c",
+                location="facility_insert",
+                _input=facility
+            ),
+            OK=FacilityGQLModel.from_dataclass
+        )
+        return result
+
+    @strawberry.mutation(
+        description="Insert a facility without master facility.",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
-            UserAbsoluteAccessControlExtension[InsertError, FacilityGQLModel](roles=["superadmin"]),
+            UserAbsoluteAccessControlExtension[InsertError, FacilityGQLModel](
+                roles=["superadmin"]
+            ),
         ]
     )
     async def facility_master_insert(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         facility: FacilityInsertMasterGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Union[FacilityGQLModel, InsertError[FacilityGQLModel]]:
-        # TODO check facility.group_id exists
+        FacilityService = info.ServiceCtx.Services.FacilityService
+
         facility.rbacobject_id = facility.group_id
-        return await Insert[FacilityGQLModel].DoItSafeWay(info=info, entity=facility)
-    
-    @strawberry.field(
+
+        result = await FacilityService.ExecuteServiceMethod(
+            FacilityService.Create(
+                ctx=info.ServiceCtx,
+                entity=facility
+            ),
+            Error=FacilityService.CreateErrorCallback(
+                ErrorClass=InsertError[FacilityGQLModel],
+                code="e4f23ac4-42de-4e7f-bf33-7f1f897a56a4",
+                location="facility_master_insert",
+                _input=facility
+            ),
+            OK=FacilityGQLModel.from_dataclass
+        )
+        return result
+
+    @strawberry.mutation(
         description="Update a facility",
         permission_classes=[
             OnlyForAuthentized
@@ -374,7 +405,7 @@ class FacilityMutation:
         extensions=[
             UserAccessControlExtension[UpdateError, FacilityGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
             UserRoleProviderExtension[UpdateError, FacilityGQLModel](),
@@ -383,16 +414,32 @@ class FacilityMutation:
         ],
     )
     async def facility_update(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         facility: FacilityUpdateGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[FacilityGQLModel, UpdateError[FacilityGQLModel]]:
-        return await Update[FacilityGQLModel].DoItSafeWay(info=info, entity=facility)
-    
-    @strawberry.field(
+        FacilityService = info.ServiceCtx.Services.FacilityService
+
+        result = await FacilityService.ExecuteServiceMethod(
+            FacilityService.Update(
+                ctx=info.ServiceCtx,
+                entity=facility
+            ),
+            Error=FacilityService.CreateErrorCallback(
+                ErrorClass=UpdateError[FacilityGQLModel],
+                code="4ab75507-7d23-4037-a2e0-01e9f10242d0",
+                location="facility_update",
+                _input=facility,
+                _entity=FacilityGQLModel.from_dataclass(db_row)
+            ),
+            OK=FacilityGQLModel.from_dataclass
+        )
+        return result
+
+    @strawberry.mutation(
         description="Delete a facility",
         permission_classes=[
             OnlyForAuthentized,
@@ -400,7 +447,7 @@ class FacilityMutation:
         extensions=[
             UserAccessControlExtension[DeleteError, FacilityGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
             UserRoleProviderExtension[DeleteError, FacilityGQLModel](),
@@ -409,16 +456,32 @@ class FacilityMutation:
         ],
     )
     async def facility_delete(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         facility: FacilityDeleteGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[FacilityGQLModel]]:
-        return await Delete[FacilityGQLModel].DoItSafeWay(info=info, entity=facility)
-    
-    @strawberry.field(
+        FacilityService = info.ServiceCtx.Services.FacilityService
+
+        result = await FacilityService.ExecuteServiceMethod(
+            FacilityService.Delete(
+                ctx=info.ServiceCtx,
+                entity=facility
+            ),
+            Error=FacilityService.CreateErrorCallback(
+                ErrorClass=DeleteError[FacilityGQLModel],
+                code="d7f39bc2-3be2-411c-bb3f-26e6e6a5194e",
+                location="facility_delete",
+                _input=facility,
+                _entity=FacilityGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
+        )
+        return result
+
+    @strawberry.mutation(
         description="Move a facility aka changes master facility of a facility",
         permission_classes=[
             OnlyForAuthentized
@@ -426,7 +489,7 @@ class FacilityMutation:
         extensions=[
             UserAccessControlExtension[UpdateError, FacilityGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
             UserRoleProviderExtension[UpdateError, FacilityGQLModel](),
@@ -435,8 +498,27 @@ class FacilityMutation:
         ],
     )
     async def facility_move(
-        self, 
-        info: strawberry.types.Info, 
-        facility: FacilityMoveGQLModel
+        self,
+        info: strawberry.types.Info,
+        facility: FacilityMoveGQLModel,
+        db_row: typing.Any,
+        rbacobject_id: IDType,
+        user_roles: typing.List[dict],
     ) -> typing.Union[FacilityGQLModel, UpdateError[FacilityGQLModel]]:
-        return await Update[FacilityGQLModel].DoItSafeWay(info=info, entity=facility)
+        FacilityService = info.ServiceCtx.Services.FacilityService
+
+        result = await FacilityService.ExecuteServiceMethod(
+            FacilityService.Update(
+                ctx=info.ServiceCtx,
+                entity=facility
+            ),
+            Error=FacilityService.CreateErrorCallback(
+                ErrorClass=UpdateError[FacilityGQLModel],
+                code="48bd8352-4d6e-4c7d-8ef9-32d854fd2f64",
+                location="facility_move",
+                _input=facility,
+                _entity=FacilityGQLModel.from_dataclass(db_row)
+            ),
+            OK=FacilityGQLModel.from_dataclass
+        )
+        return result
