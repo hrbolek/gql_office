@@ -153,6 +153,7 @@ class EventFacilityReservationDeleteGQLModel:
 @strawberry.federation.type(description="")
 class EventFacilityReservationMutation:
     from ..FacilityGQLModel import FacilityGQLModel
+
     @strawberry.mutation(
         description="standard insert operation",
         permission_classes=[
@@ -161,7 +162,7 @@ class EventFacilityReservationMutation:
         extensions=[
             UserAccessControlExtension[InsertError, EventFacilityReservationGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
             UserRoleProviderExtension[InsertError, EventFacilityReservationGQLModel](),
@@ -173,44 +174,79 @@ class EventFacilityReservationMutation:
         ]
     )
     async def event_facility_insert(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         reservation: EventFacilityReservationInsertGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
-    ) -> typing.Union[EventFacilityReservationGQLModel, InsertError[EventFacilityReservationGQLModel]]:
+    ) -> typing.Union[
+        EventFacilityReservationGQLModel,
+        InsertError[EventFacilityReservationGQLModel]
+    ]:
+        EventFacilityReservationService = info.ServiceCtx.Services.EventFacilityReservationService
+
         reservation.rbacobject_id = rbacobject_id
-        result = await Insert[EventFacilityReservationGQLModel].DoItSafeWay(info=info, entity=reservation)
+
+        result = await EventFacilityReservationService.ExecuteServiceMethod(
+            EventFacilityReservationService.Create(
+                ctx=info.ServiceCtx,
+                entity=reservation
+            ),
+            Error=EventFacilityReservationService.CreateErrorCallback(
+                ErrorClass=InsertError[EventFacilityReservationGQLModel],
+                code="c3a9e4d0-447f-4c0d-b208-event-facility-insert",
+                location="event_facility_insert",
+                _input=reservation
+            ),
+            OK=EventFacilityReservationGQLModel.from_dataclass
+        )
         return result
-    
+
     @strawberry.mutation(
         description="standard update operation",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
-            UserAccessControlExtension[InsertError, EventFacilityReservationGQLModel](
+            UserAccessControlExtension[UpdateError, EventFacilityReservationGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
-            UserRoleProviderExtension[InsertError, EventFacilityReservationGQLModel](),
-            RbacProviderExtension[InsertError, EventFacilityReservationGQLModel](),
-            LoadDataExtension[InsertError, EventFacilityReservationGQLModel]()
+            UserRoleProviderExtension[UpdateError, EventFacilityReservationGQLModel](),
+            RbacProviderExtension[UpdateError, EventFacilityReservationGQLModel](),
+            LoadDataExtension[UpdateError, EventFacilityReservationGQLModel]()
         ]
     )
     async def event_facility_update(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         reservation: EventFacilityReservationUpdateGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
-    ) -> typing.Union[EventFacilityReservationGQLModel, UpdateError[EventFacilityReservationGQLModel]]:
-        result = await Update[EventFacilityReservationGQLModel].DoItSafeWay(info=info, entity=reservation)
-        return result
+    ) -> typing.Union[
+        EventFacilityReservationGQLModel,
+        UpdateError[EventFacilityReservationGQLModel]
+    ]:
+        EventFacilityReservationService = info.ServiceCtx.Services.EventFacilityReservationService
 
+        result = await EventFacilityReservationService.ExecuteServiceMethod(
+            EventFacilityReservationService.Update(
+                ctx=info.ServiceCtx,
+                entity=reservation
+            ),
+            Error=EventFacilityReservationService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventFacilityReservationGQLModel],
+                code="8f8d6d70-0db5-4b70-bac5-event-facility-update",
+                location="event_facility_update",
+                _input=reservation,
+                _entity=EventFacilityReservationGQLModel.from_dataclass(db_row)
+            ),
+            OK=EventFacilityReservationGQLModel.from_dataclass
+        )
+        return result
 
     @strawberry.mutation(
         description="standard delete operation",
@@ -218,23 +254,38 @@ class EventFacilityReservationMutation:
             OnlyForAuthentized
         ],
         extensions=[
-            UserAccessControlExtension[InsertError, EventFacilityReservationGQLModel](
+            UserAccessControlExtension[DeleteError, EventFacilityReservationGQLModel](
                 roles=[
-                    "nemovitostní administrátor", 
+                    "nemovitostní administrátor",
                 ]
             ),
-            UserRoleProviderExtension[InsertError, EventFacilityReservationGQLModel](),
-            RbacProviderExtension[InsertError, EventFacilityReservationGQLModel](),
-            LoadDataExtension[InsertError, EventFacilityReservationGQLModel]()
+            UserRoleProviderExtension[DeleteError, EventFacilityReservationGQLModel](),
+            RbacProviderExtension[DeleteError, EventFacilityReservationGQLModel](),
+            LoadDataExtension[DeleteError, EventFacilityReservationGQLModel]()
         ]
     )
     async def event_facility_delete(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         reservation: EventFacilityReservationDeleteGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[EventFacilityReservationGQLModel]]:
-        result = await Delete[EventFacilityReservationGQLModel].DoItSafeWay(info=info, entity=reservation)
-        return result        
+        EventFacilityReservationService = info.ServiceCtx.Services.EventFacilityReservationService
+
+        result = await EventFacilityReservationService.ExecuteServiceMethod(
+            EventFacilityReservationService.Delete(
+                ctx=info.ServiceCtx,
+                entity=reservation
+            ),
+            Error=EventFacilityReservationService.CreateErrorCallback(
+                ErrorClass=DeleteError[EventFacilityReservationGQLModel],
+                code="d6b5fc60-6c27-43ce-9e8e-event-facility-delete",
+                location="event_facility_delete",
+                _input=reservation,
+                _entity=EventFacilityReservationGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
+        )
+        return result   
