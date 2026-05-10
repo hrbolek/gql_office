@@ -35,6 +35,7 @@ from uoishelpers.gqlpermissions.UserAccessControlExtension import UserAccessCont
 from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAbsoluteAccessControlExtension
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType, Relation
+from ...ApplicationInfo import ApplicationInfo
 from .TimeUnit import TimeUnit
 
 EventTypeGQLModel = typing.Annotated["EventTypeGQLModel", strawberry.lazy(".EventTypeGQLModel")]
@@ -53,8 +54,8 @@ class EventInputFilter:
     name: str
     name_en: str
     description: str
-    start_date: datetime.datetime
-    end_date: datetime.datetime
+    startdate: datetime.datetime
+    enddate: datetime.datetime
     id: IDType
     type_id: IDType
     valid: bool
@@ -165,7 +166,8 @@ class EventGQLModel(BaseGQLModel):
             return result / 60 / 60 / 24
         if unit == TimeUnit.WEEKS:
             return result / 60 / 60 / 24 / 7
-        # raise Exception("Unknown unit for duration")
+        return result / 60
+        # raise ValueError(f"Unknown unit for duration: {unit}")
 
 
     place: typing.Optional[str] = strawberry.field(
@@ -198,7 +200,7 @@ class EventGQLModel(BaseGQLModel):
         permission_classes=[
             OnlyForAuthentized
         ],
-        resolver=VectorResolver[EventFacilityReservationGQLModel](fkey_field_name="facility_id", whereType=EventFacilityReservationInputFilter)
+        resolver=VectorResolver[EventFacilityReservationGQLModel](fkey_field_name="event_id", whereType=EventFacilityReservationInputFilter)
     )
 
     masterevent_id: typing.Optional[IDType] = strawberry.field(
@@ -301,11 +303,11 @@ class EventInsertGQLModel(TreeInputStructureMixin):
         description="""Event description""",
         default=None
     )
-    start_date: typing.Optional[datetime.datetime] = strawberry.field(
+    startdate: typing.Optional[datetime.datetime] = strawberry.field(
         description="""Event start date""",
         default=None
     )
-    end_date: typing.Optional[datetime.datetime] = strawberry.field(
+    enddate: typing.Optional[datetime.datetime] = strawberry.field(
         description="""Event end date""",
         default=None
     )
@@ -344,11 +346,11 @@ class EventPlanInsertGQLModel(TreeInputStructureMixin):
         description="""Event description""",
         default=None
     )
-    start_date: typing.Optional[datetime.datetime] = strawberry.field(
+    startdate: typing.Optional[datetime.datetime] = strawberry.field(
         description="""Plan start date""",
         default=None
     )
-    end_date: typing.Optional[datetime.datetime] = strawberry.field(
+    enddate: typing.Optional[datetime.datetime] = strawberry.field(
         description="""Plan end date""",
         default=None
     )
@@ -389,7 +391,7 @@ class EventInvitationInsertModel(InputModelMixin):
     event_id: typing.Optional[IDType] = strawberry.field(
         description="""event inviting to""",
     )
-    createdby_id: strawberry.Private[IDType]
+    createdby_id: strawberry.Private[IDType] = None
     
 @strawberry.input(
     description="Model for batch invitation to the event"
@@ -428,7 +430,7 @@ class EventReservationInsertModel(InputModelMixin):
         description="""Event id""",
         default=None
     )
-    createdby_id: strawberry.Private[IDType]
+    createdby_id: strawberry.Private[IDType] = None
 
 @strawberry.input(
     description=""
@@ -520,13 +522,29 @@ class EventMutation:
     )
     async def event_insert(
         self,
-        info: strawberry.Info,
+        info: ApplicationInfo,
         event: EventInsertGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventGQLModel, InsertError[EventGQLModel]]:
-        return await Insert[EventGQLModel].DoItSafeWay(info=info, entity=event)
+        EventService = info.ServiceCtx.Services.EventService
+
+        result = await EventService.ExecuteServiceMethod(
+            EventService.Create(
+                ctx=info.ServiceCtx,
+                entity=event
+            ),
+            Error=EventService.CreateErrorCallback(
+                ErrorClass=InsertError[EventGQLModel],
+                code="c2980f1a-eb73-4cd7-960b-94bf16dfa993",
+                location="event_insert",
+                _input=event
+            ),
+            OK=EventGQLModel.from_dataclass
+        )
+        return result
+
     
     @strawberry.mutation(
         description="""Insert a plan, it could be connected to master plan, rbacobject_id is id of group the plan is for""",
@@ -534,25 +552,40 @@ class EventMutation:
             OnlyForAuthentized
         ],
         extensions=[
-            UserAccessControlExtension[UpdateError, EventGQLModel](
+            UserAccessControlExtension[InsertError, EventGQLModel](
                 roles=[
                     "plánovací administrátor", 
                 ]
             ),
-            UserRoleProviderExtension[UpdateError, EventGQLModel](),
-            RbacInsertProviderExtension[UpdateError, EventGQLModel](
-                rbac_key_name="rbacobject_id"
+            UserRoleProviderExtension[InsertError, EventGQLModel](),
+            RbacInsertProviderExtension[InsertError, EventGQLModel](
+                rbac_key_name="rbacobject_id" # TODO change authorization logic
             ),  
         ],
     )
     async def event_create_plan(
         self,
-        info: strawberry.Info,
+        info: ApplicationInfo,
         event: EventPlanInsertGQLModel,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventGQLModel, InsertError[EventGQLModel]]:
-        return await Insert[EventGQLModel].DoItSafeWay(info=info, entity=event)
+        EventService = info.ServiceCtx.Services.EventService
+
+        result = await EventService.ExecuteServiceMethod(
+            EventService.Create(
+                ctx=info.ServiceCtx,
+                entity=event
+            ),
+            Error=EventService.CreateErrorCallback(
+                ErrorClass=InsertError[EventGQLModel],
+                code="eff41288-6461-4be5-9c78-7f07696d2eae",
+                location="event_create_plan",
+                _input=event
+            ),
+            OK=EventGQLModel.from_dataclass
+        )
+        return result
     
 
     @strawberry.mutation(
@@ -576,13 +609,30 @@ class EventMutation:
     )
     async def event_update(
         self,
-        info: strawberry.Info,
+        info: ApplicationInfo,
         event: EventUpdateGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventGQLModel, UpdateError[EventGQLModel]]:
-        return await Update[EventGQLModel].DoItSafeWay(info=info, entity=event)
+        EventService = info.ServiceCtx.Services.EventService
+
+        result = await EventService.ExecuteServiceMethod(
+            EventService.Update(
+                ctx=info.ServiceCtx,
+                entity=event
+            ),
+            Error=EventService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventGQLModel],
+                code="665aecd2-16a4-4560-a828-e043ee61e6d0",
+                location="event_update",
+                _input=event,
+                _entity=EventGQLModel.from_dataclass(db_row)
+            ),
+            OK=EventGQLModel.from_dataclass
+        )
+        return result
+
     
 
     @strawberry.mutation(
@@ -591,6 +641,12 @@ class EventMutation:
             OnlyForAuthentized
         ],
         extensions=[
+            UserAccessControlExtension[UpdateError, EventGQLModel](
+                roles=[
+                    "plánovací administrátor", 
+                    # "personalista"
+                ]
+            ),
             UserRoleProviderExtension[UpdateError, EventGQLModel](),
             RbacProviderExtension[UpdateError, EventGQLModel](),
             LoadDataExtension[UpdateError, EventGQLModel]()
@@ -598,14 +654,29 @@ class EventMutation:
     )
     async def event_ensure_invitations(
         self,
-        info: strawberry.Info,
+        info: ApplicationInfo,
         event: EventEnsureUserInvitationsModel,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
         db_row: typing.Any
     ) -> typing.Union[UpdateError[EventGQLModel], EventGQLModel]:
-        return EventGQLModel.from_dataclass(db_row)
-        pass
+        EventService = info.ServiceCtx.Services.EventService
+
+        result = await EventService.ExecuteServiceMethod(
+            EventService.EnsureInvitations(
+                ctx=info.ServiceCtx,
+                entity=event
+            ),
+            Error=EventService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventGQLModel],
+                code="738079fc-e737-4da3-b1ad-1795e9d83bec",
+                location="event_ensure_invitations",
+                _input=event,
+                _entity=EventGQLModel.from_dataclass(db_row)
+            ),
+            OK=EventGQLModel.from_dataclass
+        )
+        return result
 
     @strawberry.mutation(
         description="Accepts multiple reservations and if that reservations do not exist they are created",
@@ -613,6 +684,12 @@ class EventMutation:
             OnlyForAuthentized
         ],
         extensions=[
+            UserAccessControlExtension[UpdateError, EventGQLModel](
+                roles=[
+                    "plánovací administrátor", 
+                    # "personalista"
+                ]
+            ),
             UserRoleProviderExtension[UpdateError, EventGQLModel](),
             RbacProviderExtension[UpdateError, EventGQLModel](),
             LoadDataExtension[UpdateError, EventGQLModel]()
@@ -620,14 +697,30 @@ class EventMutation:
     )
     async def event_ensure_reservations(
         self,
-        info: strawberry.Info,
+        info: ApplicationInfo,
         event: EventEnsureFacilityReservationsModel,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
         db_row: typing.Any
     ) -> typing.Union[UpdateError[EventGQLModel], EventGQLModel]:
-        return EventGQLModel.from_dataclass(db_row)
-        pass
+        EventService = info.ServiceCtx.Services.EventService
+
+        result = await EventService.ExecuteServiceMethod(
+            EventService.EnsureReservations(
+                ctx=info.ServiceCtx,
+                entity=event
+            ),
+            Error=EventService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventGQLModel],
+                code="aae63e70-54c8-48ca-8147-029dcfecc3fd",
+                location="event_ensure_reservations",
+                _input=event,
+                _entity=EventGQLModel.from_dataclass(db_row)
+            ),
+            OK=EventGQLModel.from_dataclass
+        )
+        return result
+        
 
     @strawberry.mutation(
         description="""Delete a Event""",
@@ -650,11 +743,28 @@ class EventMutation:
     )   
     async def event_delete(
         self,
-        info: strawberry.Info,
+        info: ApplicationInfo,
         event: EventDeleteGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[EventGQLModel]]:
-        return await Delete[EventGQLModel].DoItSafeWay(info=info, entity=event)
+        EventService = info.ServiceCtx.Services.EventService
+
+        result = await EventService.ExecuteServiceMethod(
+            EventService.Delete(
+                ctx=info.ServiceCtx,
+                entity=event
+            ),
+            Error=EventService.CreateErrorCallback(
+                ErrorClass=DeleteError[EventGQLModel],
+                code="4e9caf74-4dce-4c11-bfe3-278f822c217c",
+                location="event_delete",
+                _input=event,
+                _entity=EventGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
+        )
+        return result
+
     
