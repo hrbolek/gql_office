@@ -29,6 +29,7 @@ from uoishelpers.resolvers import (
 from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAbsoluteAccessControlExtension
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
+from ...ApplicationInfo import ApplicationInfo
 
 EventGQLModel = typing.Annotated["EventGQLModel", strawberry.lazy(".EventGQLModel")]
 EventInputFilter = typing.Annotated["EventInputFilter", strawberry.lazy(".EventGQLModel")]
@@ -48,7 +49,7 @@ class EventTypeInputFilter:
 class EventTypeGQLModel(BaseGQLModel):
 
     @classmethod
-    def getLoader(cls, info: strawberry.types.Info):
+    def getLoader(cls, info: ApplicationInfo):
         return getLoadersFromInfo(info).EventTypeModel
   
     path: typing.Optional[str] = strawberry.field(
@@ -127,7 +128,7 @@ class EventTypeQuery:
     )
 
     event_type_page: typing.List[EventTypeGQLModel] = strawberry.field(
-        description="return list of events",
+        description="return list of event types",
         permission_classes=[
             OnlyForAuthentized
         ],
@@ -173,11 +174,27 @@ class EventTypeMutation:
     )
     async def event_type_insert(
         self, 
-        info: strawberry.types.Info, 
+        info: ApplicationInfo, 
         event_type: EventTypeInsertGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventTypeGQLModel, InsertError[EventTypeGQLModel]]:
-        return await Insert[EventTypeGQLModel].DoItSafeWay(info=info, entity=event_type)
+        EventTypeService = info.ServiceCtx.Services.EventTypeService
+
+        result = await EventTypeService.ExecuteServiceMethod(
+            EventTypeService.Create(
+                ctx=info.ServiceCtx,
+                entity=event_type
+            ),
+            Error=EventTypeService.CreateErrorCallback(
+                ErrorClass=InsertError[EventTypeGQLModel],
+                code="737a0c8e-62a5-46a2-90ab-c853e1c09798",
+                location="event_type_insert",
+                _input=event_type
+            ),
+            OK=EventTypeGQLModel.from_dataclass
+        )
+        return result
+
     
     @strawberry.mutation(
         description="standard update operation",
@@ -185,19 +202,34 @@ class EventTypeMutation:
             OnlyForAuthentized
         ],
         extensions=[
-            UserAbsoluteAccessControlExtension[InsertError, EventTypeGQLModel](
+            UserAbsoluteAccessControlExtension[UpdateError, EventTypeGQLModel](
                 roles=["superadmin"]
             )
         ],
     )
     async def event_type_update(
         self, 
-        info: strawberry.types.Info, 
+        info: ApplicationInfo, 
         event_type: EventTypeUpdateGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventTypeGQLModel, UpdateError[EventTypeGQLModel]]:
-        return await Update[EventTypeGQLModel].DoItSafeWay(info=info, entity=event_type)
-        
+        EventTypeService = info.ServiceCtx.Services.EventTypeService
+
+        result = await EventTypeService.ExecuteServiceMethod(
+            EventTypeService.Update(
+                ctx=info.ServiceCtx,
+                entity=event_type
+            ),
+            Error=EventTypeService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventTypeGQLModel],
+                code="737a0c8e-62a5-46a2-90ab-c853e1c09798",
+                location="event_type_update",
+                _input=event_type,
+                _entity=EventTypeGQLModel.load_with_loader(info=info, id=event_type.id)
+            ),
+            OK=EventTypeGQLModel.from_dataclass
+        )
+        return result
 
 
     @strawberry.mutation(
@@ -213,9 +245,26 @@ class EventTypeMutation:
     )
     async def event_type_delete(
         self, 
-        info: strawberry.types.Info, 
+        info: ApplicationInfo, 
         event_type: EventTypeDeleteGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[EventTypeGQLModel]]:
-        return await Delete[EventTypeGQLModel].DoItSafeWay(info=info, entity=event_type)
+        EventTypeService = info.ServiceCtx.Services.EventTypeService
+
+        result = await EventTypeService.ExecuteServiceMethod(
+            EventTypeService.Delete(
+                ctx=info.ServiceCtx,
+                entity=event_type
+            ),
+            Error=EventTypeService.CreateErrorCallback(
+                ErrorClass=DeleteError[EventTypeGQLModel],
+                code="8bd38a19-ff17-41bd-be6b-291b16872b5d",
+                location="event_type_delete",
+                _input=event_type,
+                _entity=EventTypeGQLModel.load_with_loader(info=info, id=event_type.id)
+            ),
+            OK=lambda result: None
+        )
+        return result
+
         
