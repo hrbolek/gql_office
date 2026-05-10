@@ -167,7 +167,6 @@ class FacilityTypeDeleteGQLModel:
         description="""FacilityType lastchange"""
     )
 
-
 @strawberry.type(
     description="""FacilityType mutation"""
 )
@@ -189,8 +188,23 @@ class FacilityTypeMutation:
         facility_type: FacilityTypeInsertGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Union[FacilityTypeGQLModel, InsertError[FacilityTypeGQLModel]]:
-        return await Insert[FacilityTypeGQLModel].DoItSafeWay(info=info, entity=facility_type)
-    
+        FacilityTypeService = info.ServiceCtx.Services.FacilityTypeService
+
+        result = await FacilityTypeService.ExecuteServiceMethod(
+            FacilityTypeService.Create(
+                ctx=info.ServiceCtx,
+                entity=facility_type
+            ),
+            Error=FacilityTypeService.CreateErrorCallback(
+                ErrorClass=InsertError[FacilityTypeGQLModel],
+                code="4e7b1b95-cc2b-4b88-a40c-0a7c28c8e9b1",
+                location="facility_type_insert",
+                _input=facility_type
+            ),
+            OK=FacilityTypeGQLModel.from_dataclass
+        )
+        return result
+
     @strawberry.mutation(
         description="""Update a FacilityType""",
         permission_classes=[
@@ -208,8 +222,27 @@ class FacilityTypeMutation:
         facility_type: FacilityTypeUpdateGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Union[FacilityTypeGQLModel, UpdateError[FacilityTypeGQLModel]]:
-        return await Update[FacilityTypeGQLModel].DoItSafeWay(info=info, entity=facility_type)
-    
+        FacilityTypeService = info.ServiceCtx.Services.FacilityTypeService
+
+        result = await FacilityTypeService.ExecuteServiceMethod(
+            FacilityTypeService.Update(
+                ctx=info.ServiceCtx,
+                entity=facility_type
+            ),
+            Error=FacilityTypeService.CreateErrorCallback(
+                ErrorClass=UpdateError[FacilityTypeGQLModel],
+                code="9c23d623-f1de-4954-9380-5387650c4e6f",
+                location="facility_type_update",
+                _input=facility_type,
+                _entity=FacilityTypeGQLModel.load_with_loader(
+                    info=info,
+                    id=facility_type.id
+                )
+            ),
+            OK=FacilityTypeGQLModel.from_dataclass
+        )
+        return result
+
     @strawberry.mutation(
         description="""Delete a FacilityType""",
         permission_classes=[
@@ -227,4 +260,23 @@ class FacilityTypeMutation:
         facility_type: FacilityTypeDeleteGQLModel,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[FacilityTypeGQLModel]]:
-        return await Delete[FacilityTypeGQLModel].DoItSafeWay(info=info, entity=facility_type)
+        FacilityTypeService = info.ServiceCtx.Services.FacilityTypeService
+
+        result = await FacilityTypeService.ExecuteServiceMethod(
+            FacilityTypeService.Delete(
+                ctx=info.ServiceCtx,
+                entity=facility_type
+            ),
+            Error=FacilityTypeService.CreateErrorCallback(
+                ErrorClass=DeleteError[FacilityTypeGQLModel],
+                code="1cf994a2-44ec-4710-9172-b1095f440204",
+                location="facility_type_delete",
+                _input=facility_type,
+                _entity=FacilityTypeGQLModel.load_with_loader(
+                    info=info,
+                    id=facility_type.id
+                )
+            ),
+            OK=lambda result: None
+        )
+        return result
