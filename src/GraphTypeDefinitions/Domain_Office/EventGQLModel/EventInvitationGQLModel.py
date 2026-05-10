@@ -35,6 +35,7 @@ from uoishelpers.gqlpermissions.UserAccessControlExtension import UserAccessCont
 from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAbsoluteAccessControlExtension
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
+from ...ApplicationInfo import ApplicationInfo
 
 
 EventGQLModel = typing.Annotated["EventGQLModel", strawberry.lazy(".EventGQLModel")]
@@ -55,7 +56,7 @@ class EventInvitationInputFilter:
 class EventInvitationGQLModel(BaseGQLModel):
 
     @classmethod
-    def getLoader(cls, info: strawberry.types.Info):
+    def getLoader(cls, info: ApplicationInfo):
         return getLoadersFromInfo(info).EventInvitationModel
 
     event_id: typing.Optional[IDType] = strawberry.field(
@@ -193,18 +194,16 @@ class EventInvitationDeleteGQLModel:
 )
 class EventInvitationMutation:
     from .EventGQLModel import EventGQLModel
-    @strawberry.field(
+
+    @strawberry.mutation(
         description="""Insert a EventInvitation""",
         permission_classes=[
             OnlyForAuthentized
-            # SimpleInsertPermission[EventGQLModel](roles=["administrátor"])
         ],
         extensions=[
-            # UpdatePermissionCheckRoleFieldExtension[GroupGQLModel](roles=["administrátor", "personalista"]),
             UserAccessControlExtension[InsertError, EventInvitationGQLModel](
                 roles=[
-                    "plánovací administrátor", 
-                    # "personalista"
+                    "plánovací administrátor",
                 ]
             ),
             UserRoleProviderExtension[InsertError, EventInvitationGQLModel](),
@@ -217,54 +216,65 @@ class EventInvitationMutation:
     )
     async def event_invitation_insert(
         self,
-        info: strawberry.types.Info,
+        info: ApplicationInfo,
         invitation: EventInvitationInsertGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventInvitationGQLModel, InsertError[EventInvitationGQLModel]]:
-        # TODO check if invitation already exists and reject to invite that user again
-        return await Insert[EventInvitationGQLModel].DoItSafeWay(info=info, entity=invitation)
-    
-    @strawberry.field(
+        EventInvitationService = info.ServiceCtx.Services.EventInvitationService
+
+        result = await EventInvitationService.ExecuteServiceMethod(
+            EventInvitationService.Create(
+                ctx=info.ServiceCtx,
+                entity=invitation
+            ),
+            Error=EventInvitationService.CreateErrorCallback(
+                ErrorClass=InsertError[EventInvitationGQLModel],
+                code="c7a19df1-df70-4394-a7c4-6ec54c75efb8",
+                location="event_invitation_insert",
+                _input=invitation
+            ),
+            OK=EventInvitationGQLModel.from_dataclass
+        )
+        return result
+
+    @strawberry.mutation(
         description="""Allows invited user to accept or decline the invitation""",
         permission_classes=[
             OnlyForAuthentized
-            # SimpleInsertPermission[EventGQLModel](roles=["administrátor"])
         ],
         extensions=[
-            UserRoleProviderExtension[InsertError, EventInvitationGQLModel](),
-            RbacProviderExtension[InsertError, EventInvitationGQLModel](),
+            UserRoleProviderExtension[UpdateError, EventInvitationGQLModel](),
+            RbacProviderExtension[UpdateError, EventInvitationGQLModel](),
             LoadDataExtension[UpdateError, EventInvitationGQLModel]()
         ],
     )
     async def event_invitation_accept_decline(
         self,
-        info: strawberry.types.Info,
+        info: ApplicationInfo,
         invitation: EventInvitationUpdateGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventInvitationGQLModel, UpdateError[EventInvitationGQLModel]]:
-        user = getUserFromInfo(info=info)
-        user_id = user["id"]
-        user_id = IDType(user_id) if isinstance(user_id, str) else user_id
-        if user_id == db_row.user_id:
-            possible_values = {
-                IDType('7d2ef223-b60e-4e6d-b7d5-5fdc1f8e2ec2'), # 'accepted'
-                IDType('d6a5e9e4-3e47-4c95-a4aa-b194dd2bc3a7'), # 'declined',  
-            }
-            if invitation.state_id in possible_values:
-                return await Update[EventInvitationGQLModel].DoItSafeWay(info=info, entity=invitation)
-        logging.info(f"{user_id} on {db_row} with {invitation}")
-        return UpdateError[EventInvitationGQLModel](
-            _entity=EventInvitationGQLModel.from_dataclass(db_row),
-            msg="You are not authorized",
-            code="48f0a626-f31a-4429-9e53-819ca865786d",
-            location="event_invitation_accept_decline",
-            _input=invitation
+        EventInvitationService = info.ServiceCtx.Services.EventInvitationService
+
+        result = await EventInvitationService.ExecuteServiceMethod(
+            EventInvitationService.AcceptOrDeclineByInvitedUser(
+                ctx=info.ServiceCtx,
+                entity=invitation
+            ),
+            Error=EventInvitationService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventInvitationGQLModel],
+                code="48f0a626-f31a-4429-9e53-819ca865786d",
+                location="event_invitation_accept_decline",
+                _input=invitation,
+                _entity=EventInvitationGQLModel.from_dataclass(db_row)
+            ),
+            OK=EventInvitationGQLModel.from_dataclass
         )
-        
+        return result
 
     @strawberry.mutation(
         description="""Update the EventInvitation, caller must be organizer of the event""",
@@ -272,77 +282,71 @@ class EventInvitationMutation:
             OnlyForAuthentized
         ],
         extensions=[
-            UserRoleProviderExtension[InsertError, EventInvitationGQLModel](),
-            RbacProviderExtension[InsertError, EventInvitationGQLModel](),
+            UserRoleProviderExtension[UpdateError, EventInvitationGQLModel](),
+            RbacProviderExtension[UpdateError, EventInvitationGQLModel](),
             LoadDataExtension[UpdateError, EventInvitationGQLModel]()
         ],
     )
     async def event_invitation_update(
         self,
-        info: strawberry.types.Info,
+        info: ApplicationInfo,
         invitation: EventInvitationUpdateGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[EventInvitationGQLModel, UpdateError[EventInvitationGQLModel]]:
-        loader = EventInvitationGQLModel.getLoader(info=info)
-        event_invitations = await loader.filter_by(event_id=db_row.event_id)
-        user = getUserFromInfo(info=info)
-        user_id = user["id"]
-        user_id = IDType(user["id"]) if isinstance(user_id, str) else user_id
-        organizer_id = IDType("3265a488-bbfa-4c59-946c-7a7b059ee4f0")
-        user_organizer_invitations = list(filter(
-            lambda row: row.user_id == user_id and row.state_id == organizer_id,
-            event_invitations
-        ))
-        if user_organizer_invitations:
-            return await Update[EventInvitationGQLModel].DoItSafeWay(info=info, entity=invitation)        
-        return UpdateError[EventInvitationGQLModel](
-            _entity=EventInvitationGQLModel.from_dataclass(db_row),
-            msg="You are not organizer",
-            code="ae30e32b-94ec-4d59-9c1e-7eca3b75701e",
-            location="event_invitation_update",
-            _input=invitation
+        EventInvitationService = info.ServiceCtx.Services.EventInvitationService
+
+        result = await EventInvitationService.ExecuteServiceMethod(
+            EventInvitationService.UpdateByOrganizer(
+                ctx=info.ServiceCtx,
+                entity=invitation
+            ),
+            Error=EventInvitationService.CreateErrorCallback(
+                ErrorClass=UpdateError[EventInvitationGQLModel],
+                code="ae30e32b-94ec-4d59-9c1e-7eca3b75701e",
+                location="event_invitation_update",
+                _input=invitation,
+                _entity=EventInvitationGQLModel.from_dataclass(db_row)
+            ),
+            OK=EventInvitationGQLModel.from_dataclass
         )
+        return result
 
-
-    @strawberry.field(
+    @strawberry.mutation(
         description="""Delete a EventInvitation""",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
-            UserRoleProviderExtension[InsertError, EventInvitationGQLModel](),
-            RbacProviderExtension[InsertError, EventInvitationGQLModel](),
-            LoadDataExtension[UpdateError, EventInvitationGQLModel]()
+            UserRoleProviderExtension[DeleteError, EventInvitationGQLModel](),
+            RbacProviderExtension[DeleteError, EventInvitationGQLModel](),
+            LoadDataExtension[DeleteError, EventInvitationGQLModel]()
         ],
     )
     async def event_invitation_delete(
         self,
-        info: strawberry.types.Info,
+        info: ApplicationInfo,
         invitation: EventInvitationDeleteGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[EventInvitationGQLModel]]:
-        loader = EventInvitationGQLModel.getLoader(info=info)
-        event_invitations = await loader.filter_by(event_id=db_row.event_id)
-        event_invitations = list(event_invitations)
-        user = getUserFromInfo(info=info)
-        user_id = user["id"]
-        user_id = IDType(user["id"]) if isinstance(user_id, str) else user_id
-        organizer_id = IDType("3265a488-bbfa-4c59-946c-7a7b059ee4f0")
-        user_organizer_invitations = list(filter(
-            lambda row: row.user_id == user_id and row.state_id == organizer_id,
-            event_invitations
-        ))
-        if user_organizer_invitations:    
-            return await Delete[EventInvitationGQLModel].DoItSafeWay(info=info, entity=invitation)        
-        logging.info(f"event {db_row.event_id} \nhad invitations \n{event_invitations} \nuser {user_id} has \n{user_organizer_invitations}")
-        return DeleteError[EventInvitationGQLModel](
-            _entity=EventInvitationGQLModel.from_dataclass(db_row),
-            msg="You are not organizer",
-            code="ae30e32b-94ec-4d59-9c1e-7eca3b75701e",
-            location="event_invitation_delete",
-            _input=invitation
+        EventInvitationService = info.ServiceCtx.Services.EventInvitationService
+
+        result = await EventInvitationService.ExecuteServiceMethod(
+            EventInvitationService.DeleteByOrganizer(
+                ctx=info.ServiceCtx,
+                entity=invitation
+            ),
+            Error=EventInvitationService.CreateErrorCallback(
+                ErrorClass=DeleteError[EventInvitationGQLModel],
+                code="ae30e32b-94ec-4d59-9c1e-7eca3b75701e",
+                location="event_invitation_delete",
+                _input=invitation,
+                _entity=EventInvitationGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
         )
+        return result
+
