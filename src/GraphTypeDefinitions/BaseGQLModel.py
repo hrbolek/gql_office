@@ -215,6 +215,8 @@ class BaseGQLModel:
             if not dataclasses.is_dataclass(db_row):
                 raise TypeError(f"unsupported type for from_dataclass: {type(db_row)}")
             db_row_dict = dataclasses.asdict(db_row)
+
+        print(f"BaseGQLModel.from_dataclass\t{db_row}\t{db_row_dict}")
         return cls(**db_row_dict)
         
 

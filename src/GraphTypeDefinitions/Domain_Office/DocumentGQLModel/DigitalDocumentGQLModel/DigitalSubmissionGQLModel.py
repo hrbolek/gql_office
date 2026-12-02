@@ -33,15 +33,22 @@ from uoishelpers.gqlpermissions.RbacProviderExtension import RbacProviderExtensi
 from uoishelpers.gqlpermissions.UserRoleProviderExtension import UserRoleProviderExtension
 from uoishelpers.gqlpermissions.UserAccessControlExtension import UserAccessControlExtension
 from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAbsoluteAccessControlExtension
+from uoishelpers.gqlpermissions.StatefulPermissionAccessControlExtension import StatefulPermissionAccessControlExtension
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType, selection_has
+
 from ..DocumentInterfaceGQLModel import DocumentInterfaceGQLModel
+from ....ApplicationInfo import ApplicationInfo
 
 DigitalSubmissionFieldGQLModel = typing.Annotated["DigitalSubmissionFieldGQLModel", strawberry.lazy(".DigitalSubmissionFieldGQLModel")]
 DigitalSubmissionFieldInputFilter = typing.Annotated["DigitalSubmissionFieldInputFilter", strawberry.lazy(".DigitalSubmissionFieldGQLModel")]
 DigitalSubmissionSectionGQLModel = typing.Annotated["DigitalSubmissionSectionGQLModel", strawberry.lazy(".DigitalSubmissionSectionGQLModel")]
 DigitalSubmissionSectionInputFilter = typing.Annotated["DigitalSubmissionSectionInputFilter", strawberry.lazy(".DigitalSubmissionSectionGQLModel")]
 DigitalFormGQLModel = typing.Annotated["DigitalFormGQLModel", strawberry.lazy(".DigitalFormGQLModel")]
+
+
+RequestGQLModel = typing.Annotated["RequestGQLModel", strawberry.lazy("...RequestGQLModel")]
+
 
 # DigitalSubmissionFieldInputFilter = typing.Annotated["DigitalSubmissionFieldInputFilter", strawberry.lazy(".DigitalSubmissionFieldGQLModel")]
 @createInputs
@@ -71,6 +78,24 @@ class DigitalSubmissionGQLModel(BaseGQLModel): #, DocumentInterfaceGQLModel
     def getLoader(cls, info: strawberry.types.Info):
         return getLoadersFromInfo(info).DigitalSubmissionModel
     
+    @classmethod
+    async def permissions(
+        cls, 
+        *,
+        info: strawberry.types.Info, 
+        source: "DigitalSubmissionGQLModel",
+        operation_id: typing.Optional[IDType] = None,
+        **kwargs
+    ) -> typing.Set[IDType]:
+        from .DigitalFormGQLModel import DigitalFormGQLModel
+        result = await DigitalFormGQLModel.permissions(
+            info=info,
+            id=source.form_id,
+            state_id=source.state_id,
+            operation_id=operation_id
+        )
+        return result
+
     @classmethod
     async def load_with_loader(cls, info: strawberry.types.Info, id: uuid.UUID):
         if id is None: return None
@@ -179,7 +204,7 @@ class DigitalSubmissionGQLModel(BaseGQLModel): #, DocumentInterfaceGQLModel
         permission_classes=[
             OnlyForAuthentized
         ],
-        resolver=VectorResolver["DigitalSubmissionSectionGQLModel"](fkey_field_name="submission_id", whereType=DigitalSubmissionFieldInputFilter)
+        resolver=VectorResolver["DigitalSubmissionSectionGQLModel"](fkey_field_name="submission_id", whereType=DigitalSubmissionSectionInputFilter)
     )
 
     # sections: typing.Optional[typing.List["DigitalSubmissionSectionGQLModel"]] = dataclasses.field(default=None)
@@ -224,8 +249,16 @@ class DigitalSubmissionGQLModel(BaseGQLModel): #, DocumentInterfaceGQLModel
         resolver=VectorResolver["DigitalSubmissionFieldGQLModel"](fkey_field_name="submission_id", whereType=DigitalSubmissionFieldInputFilter)
     )
 
+    
+
     @strawberry.field(
-        description="calculate the form value from its sections and fields and return it in json form"
+        description="calculate the form value from its sections and fields and return it in json form",
+        permission_classes=[
+            OnlyForAuthentized
+        ],
+        extensions=[
+            StatefulPermissionAccessControlExtension.read()
+        ]
     )
     async def value(self, info: strawberry.types.Info) -> typing.Optional[strawberry.scalars.JSON]:
 
@@ -371,6 +404,22 @@ class DigitalSubmissionGQLModel(BaseGQLModel): #, DocumentInterfaceGQLModel
 
         return output or None
 
+
+    @strawberry.field(
+        description="calculate the form value from its sections and fields and return it in json form",
+        permission_classes=[
+            OnlyForAuthentized
+        ],
+        # extensions=[
+        #     StatefulPermissionAccessControlExtension.read()
+        # ]
+    )
+    async def request(self, info: ApplicationInfo) -> typing.Optional[RequestGQLModel]:
+        from ...RequestGQLModel import RequestGQLModel
+        SubmissionService = info.ServiceCtx.Services.SubmissionService
+        request_row = await SubmissionService.FindRequest(ctx=info.ServiceCtx, submission_id=self.id)
+        return RequestGQLModel.from_dataclass(request_row) if request_row else None
+
 @strawberry.interface(
     description=""""""
 )
@@ -502,11 +551,11 @@ class DigitalSubmissionUpdateGQLModel:
 
     name: typing.Optional[str] = strawberry.field(
         description="""DigitalSubmission name""",
-        default=None
+        default=strawberry.UNSET
     )
     name_en: typing.Optional[str] = strawberry.field(
         description="""DigitalSubmission eng name""",
-        default=None
+        default=strawberry.UNSET
     )
 
 @strawberry.input(

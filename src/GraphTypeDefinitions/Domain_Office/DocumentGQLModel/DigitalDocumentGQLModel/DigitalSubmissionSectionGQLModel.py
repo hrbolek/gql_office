@@ -36,6 +36,7 @@ from uoishelpers.gqlpermissions.RbacInsertProviderExtension import RbacInsertPro
 from uoishelpers.gqlpermissions.UserRoleProviderExtension import UserRoleProviderExtension
 from uoishelpers.gqlpermissions.UserAccessControlExtension import UserAccessControlExtension
 from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAbsoluteAccessControlExtension
+from uoishelpers.gqlpermissions.StatefulPermissionAccessControlExtension import StatefulPermissionAccessControlExtension
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
 
@@ -92,6 +93,25 @@ class DigitalSubmissionSectionGQLModel(BaseGQLModel):
     def getLoader(cls, info: strawberry.types.Info):
         return getLoadersFromInfo(info).DigitalSubmissionSectionModel
 
+    @classmethod
+    async def permissions(
+        cls, 
+        *,
+        info: strawberry.types.Info, 
+        source: "DigitalSubmissionSectionGQLModel",
+        operation_id: typing.Optional[IDType] = None,
+        **kwargs
+    ) -> typing.Set[IDType]:
+        from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
+        result = await DigitalFormSectionGQLModel.permissions(
+            info=info,
+            id=source.form_section_id,
+            state_id=source.state_id,
+            operation_id=operation_id
+        )
+        print(f"DigitalSubmissionSectionGQLModel.permissions: \nsection_id={source.id}, \nstate_id={source.state_id}, \noperation_id={operation_id} => \nrole_type_ids={result}")
+        return result
+    
     path: typing.Optional[str] = strawberry.field(
         description="aka materialized path",
         permission_classes=[
@@ -172,6 +192,9 @@ class DigitalSubmissionSectionGQLModel(BaseGQLModel):
         permission_classes=[
             OnlyForAuthentized
         ],
+        extensions=[
+            StatefulPermissionAccessControlExtension.read()
+        ],
         resolver=VectorResolver["DigitalSubmissionSectionGQLModel"](fkey_field_name="section_id", whereType=DigitalSubmissionSectionInputFilter)
     )
 
@@ -179,6 +202,9 @@ class DigitalSubmissionSectionGQLModel(BaseGQLModel):
         description="""Fields inside this section""",
         permission_classes=[
             OnlyForAuthentized
+        ],
+        extensions=[
+            StatefulPermissionAccessControlExtension.read()
         ],
         resolver=VectorResolver["DigitalSubmissionFieldGQLModel"](fkey_field_name="section_id", whereType=DigitalSubmissionFieldInputFilter)
     )
@@ -256,7 +282,7 @@ class SubmissionSectionUpdateGQLModel:
     lastchange: datetime.datetime = strawberry.field(description="timestamp for concurrent update")
     # name: typing.Optional[str] = strawberry.field(description="name of the section, must start with Capitalized lettere", default=None)
     # name_en: typing.Optional[str] = strawberry.field(description="eng name ", default=None)
-    index: typing.Optional[int] = strawberry.field(description="index for repeatable sections", default=None)
+    index: typing.Optional[int] = strawberry.field(description="index for repeatable sections", default=strawberry.UNSET)
 
     name: strawberry.Private[str] = None
     changedby_id: strawberry.Private[IDType] = None
@@ -340,9 +366,10 @@ class SubmissionSectionDeleteGQLModel:
 #     return result
 
 
-@strawberry.interface(description="Submission secion mutations")
+@strawberry.interface(description="Submission section mutations")
 class SubmissionSectionMutation:
     from .DigitalSubmissionGQLModel import DigitalSubmissionGQLModel
+
     @strawberry.mutation(
         description="standard insert operation",
         permission_classes=[
@@ -351,7 +378,7 @@ class SubmissionSectionMutation:
         extensions=[
             UserAccessControlExtension[InsertError, DigitalSubmissionSectionGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[InsertError, DigitalSubmissionSectionGQLModel](),
@@ -363,112 +390,63 @@ class SubmissionSectionMutation:
         ]
     )
     async def submission_section_insert(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         submission_section: SubmissionSectionInsertGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
-    ) -> typing.Union[DigitalSubmissionSectionGQLModel, InsertError[DigitalSubmissionSectionGQLModel]]:
+    ) -> typing.Union[
+        DigitalSubmissionSectionGQLModel,
+        InsertError[DigitalSubmissionSectionGQLModel]
+    ]:
+        SubmissionSectionService = info.ServiceCtx.Services.SubmissionSectionService
+
         submission_section.rbacobject_id = rbacobject_id
-        # from .DigitalSubmissionGQLModel import DigitalSubmissionGQLModel
-        # from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
-        # subLoader = DigitalSubmissionGQLModel.getLoader(info=info)
-        # secLoader = DigitalSubmissionSectionGQLModel.getLoader(info=info)
-        # fsecLoader = DigitalFormSectionGQLModel.getLoader(info=info)
-
-        # if submission_section.parent_id:
-        #     futures = (
-        #         fsecLoader.load(submission_section.form_section_id),
-        #         secLoader.filter_by(id=submission_section.parent_id),
-        #         secLoader.load(submission_section.parent_id)
-        #     )
-        #     [form_section, neibs, parent] = await asyncio.gather(*futures)
-
-        #     if (form_section.repatable_min < form_section.repatable_max):
-        #         # repeatable, index is mandatory
-        #         indexes = (neib.index for neib in neibs)
-        #         if len(indexes) + 1 >= form_section.repeatable_max:
-        #             return InsertError(msg="too much sections", _input=submission_section)
-        #         if submission_section.index in indexes:
-        #             return InsertError(msg="index already used", _input=submission_section)
-        #         if submission_section.index is None:
-        #             submission_section.index = max(indexes) + 1
-        #         if submission_section.index < 0:
-        #             return InsertError(msg="index has bad value", _input=submission_section)
-        #         submission_section.path = f"{parent.path}.{submission_section.index}"
-        #     else:
-        #         submission_section.path = f"{parent.path}.{form_section.name}"
-        #     if parent is None:
-        #         return InsertError(msg="parent does not exists", _input=submission_section)
-            
-        # else:
-        #     futures = (
-        #         fsecLoader.load(submission_section.form_section_id),
-        #         secLoader.filter_by(form_section_id=submission_section.form_section_id)
-        #     )
-        #     [form_section, neibs] = await asyncio.gather(*futures)
-        #     pass
 
         from .DigitalFormFieldGQLModel import DigitalFormFieldGQLModel
         from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
-        # from .DigitalSubmissionGQLModel import DigitalSubmissionGQLModel
+        from .helpers import create_SubmissionSectionInsertGQLModel
 
         fieldLoader = DigitalFormFieldGQLModel.getLoader(info=info)
         sectionLoader = DigitalFormSectionGQLModel.getLoader(info=info)
-        submission_section_loader = DigitalSubmissionSectionGQLModel.getLoader(info=info)
 
-        # TODO problem s https://docs.sqlalchemy.org/en/20/errors.html#error-isce
-        # form_fields, form_sections, form_section = await asyncio.gather(
-        #     fieldLoader.filter_by(form_section_id=submission_section.form_section_id),
-        #     sectionLoader.filter_by(section_id=submission_section.form_section_id),
-        #     sectionLoader.load(submission_section.form_section_id)
-        # )
+        form_fields = await fieldLoader.filter_by(
+            form_section_id=submission_section.form_section_id
+        )
+        form_sections = await sectionLoader.filter_by(
+            section_id=submission_section.form_section_id
+        )
+        form_section = await sectionLoader.load(
+            submission_section.form_section_id
+        )
 
-        # form_fields, form_sections = await asyncio.gather(
-        #     fieldLoader.filter_by(form_section_id=submission_section.form_section_id),
-        #     sectionLoader.filter_by(section_id=submission_section.form_section_id),
-        # )
-
-        form_fields = await fieldLoader.filter_by(form_section_id=submission_section.form_section_id)
-        form_sections = await sectionLoader.filter_by(section_id=submission_section.form_section_id)
-        form_section = await sectionLoader.load(submission_section.form_section_id)
-        
-
-        # if master_section is None:
-        #     return InsertError[DigitalSubmissionSectionGQLModel](
-        #         _input=submission_section,
-        #         msg=f"submission section with id {id} does not exists",
-        #         code="1083bfd4-7742-4631-aa76-4dde1059f082",
-        #         failed=True,
-        #         location="submission_section_insert"
-        #     )
-        
         form_section_map = {
             section.id: {
                 "section": dataclasses.asdict(section),
                 "name": section.name,
                 "sections": [],
                 "fields": []
-            } for section in form_sections
+            }
+            for section in form_sections
         }
+
         form_section_map[submission_section.form_section_id] = {
-            
-                "section": dataclasses.asdict(form_section),
-                "name": form_section.name,
-                "sections": [],
-                "fields": []
+            "section": dataclasses.asdict(form_section),
+            "name": form_section.name,
+            "sections": [],
+            "fields": []
         }
 
         for section in form_section_map.values():
             parent_id = section["section"]["section_id"]
             if parent_id is None:
                 continue
+
             parent = form_section_map.get(parent_id)
             if parent:
                 parent["sections"].append(section)
 
-        
         form_field_map = {
             field.id: {
                 "field": dataclasses.asdict(field),
@@ -482,12 +460,10 @@ class SubmissionSectionMutation:
             form_section_id = field["field"]["form_section_id"]
             form_section_map[form_section_id]["fields"].append(field)
 
-        from .helpers import create_SubmissionSectionInsertGQLModel
+        root_form_section = form_section_map[submission_section.form_section_id]
 
-
-        form_section = form_section_map[submission_section.form_section_id]
         submission_section_i = create_SubmissionSectionInsertGQLModel(
-            form_section,
+            root_form_section,
             submission_id=submission_section.submission_id,
             submission_section_id=submission_section.section_id,
             index=submission_section.index,
@@ -495,18 +471,30 @@ class SubmissionSectionMutation:
 
         modelinstance = await submission_section_i.intoModel(info=info)
 
-        result = await Insert[DigitalSubmissionSectionGQLModel].DoItSafeWay(info=info, entity=modelinstance)
+        result = await SubmissionSectionService.ExecuteServiceMethod(
+            SubmissionSectionService.Create(
+                ctx=info.ServiceCtx,
+                entity=modelinstance
+            ),
+            Error=SubmissionSectionService.CreateErrorCallback(
+                ErrorClass=InsertError[DigitalSubmissionSectionGQLModel],
+                code="a77c08d9-ea1e-4338-95fa-7ed0ccff6b4f",
+                location="submission_section_insert",
+                _input=submission_section
+            ),
+            OK=DigitalSubmissionSectionGQLModel.from_dataclass
+        )
         return result
-    
+
     @strawberry.mutation(
-        description="standard insert operation",
+        description="standard update operation",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
             UserAccessControlExtension[UpdateError, DigitalSubmissionSectionGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[UpdateError, DigitalSubmissionSectionGQLModel](),
@@ -515,26 +503,43 @@ class SubmissionSectionMutation:
         ]
     )
     async def submission_section_update(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         submission_section: SubmissionSectionUpdateGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
-    ) -> typing.Union[DigitalSubmissionSectionGQLModel, UpdateError[DigitalSubmissionSectionGQLModel]]:
-        result = await Update[DigitalSubmissionSectionGQLModel].DoItSafeWay(info=info, entity=submission_section)
+    ) -> typing.Union[
+        DigitalSubmissionSectionGQLModel,
+        UpdateError[DigitalSubmissionSectionGQLModel]
+    ]:
+        SubmissionSectionService = info.ServiceCtx.Services.SubmissionSectionService
+
+        result = await SubmissionSectionService.ExecuteServiceMethod(
+            SubmissionSectionService.Update(
+                ctx=info.ServiceCtx,
+                entity=submission_section
+            ),
+            Error=SubmissionSectionService.CreateErrorCallback(
+                ErrorClass=UpdateError[DigitalSubmissionSectionGQLModel],
+                code="87d65122-759c-49ec-81f9-1e6c3cb7bb05",
+                location="submission_section_update",
+                _input=submission_section,
+                _entity=DigitalSubmissionSectionGQLModel.from_dataclass(db_row)
+            ),
+            OK=DigitalSubmissionSectionGQLModel.from_dataclass
+        )
         return result
 
-
     @strawberry.mutation(
-        description="standard insert operation",
+        description="standard delete operation",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
             UserAccessControlExtension[DeleteError, DigitalSubmissionSectionGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[DeleteError, DigitalSubmissionSectionGQLModel](),
@@ -543,12 +548,27 @@ class SubmissionSectionMutation:
         ]
     )
     async def submission_section_delete(
-        self, 
-        info: strawberry.types.Info, 
+        self,
+        info: strawberry.types.Info,
         submission_section: SubmissionSectionDeleteGQLModel,
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[DigitalSubmissionSectionGQLModel]]:
-        result = await Delete[DigitalSubmissionSectionGQLModel].DoItSafeWay(info=info, entity=submission_section)
-        return result        
+        SubmissionSectionService = info.ServiceCtx.Services.SubmissionSectionService
+
+        result = await SubmissionSectionService.ExecuteServiceMethod(
+            SubmissionSectionService.Delete(
+                ctx=info.ServiceCtx,
+                entity=submission_section
+            ),
+            Error=SubmissionSectionService.CreateErrorCallback(
+                ErrorClass=DeleteError[DigitalSubmissionSectionGQLModel],
+                code="c013b3ce-cc8d-4af6-9b45-31563129ef7f",
+                location="submission_section_delete",
+                _input=submission_section,
+                _entity=DigitalSubmissionSectionGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
+        )
+        return result

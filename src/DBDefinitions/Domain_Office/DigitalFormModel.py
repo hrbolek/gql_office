@@ -66,7 +66,14 @@ class DigitalFormModel(BaseModel):
         init=True,
     )
 
-
+    permissions = relationship(
+        "DigitalFormPermissionModel",
+        back_populates="form",
+        uselist=True,
+        init=True,
+        cascade="save-update"
+    )
+    
 async def load_form_structure(session, form_id):
     from .DigitalFormSectionModel import DigitalFormSectionModel as FormSec
     from .DigitalFormFieldModel import DigitalFormFieldModel as FormField

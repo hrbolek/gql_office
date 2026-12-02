@@ -27,3 +27,9 @@ class DigitalFormSectionPermissionModel(BaseModel):
     role_type_id: Mapped[IDType] = UUIDFKey(ForeignKey("role_types.id"), default=None, nullable=True)
     operation_id: Mapped[IDType] = UUIDFKey(ForeignKey("operations.id"), default=None, nullable=True)
 
+    form_section = relationship(
+        "DigitalFormSectionModel",
+        back_populates="permissions"
+        # uselist=False,
+        # init=False
+    )

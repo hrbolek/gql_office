@@ -46,4 +46,8 @@ class BaseModel(MappedAsDataclass, DeclarativeBase):
     createdby_id: Mapped[IDType] = UUIDFKey(ForeignKey("users.id"), comment="id of user who created this entity")
     changedby_id: Mapped[IDType] = UUIDFKey(ForeignKey("users.id"), comment="id of user who changed this entity")
     rbacobject_id: Mapped[IDType] = UUIDFKey(comment="id rbacobject")
+
+
+# Backwards compatible name used by the existing models and tests.
+BaseDBModel = BaseModel
 ###

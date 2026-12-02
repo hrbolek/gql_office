@@ -57,4 +57,12 @@ class DigitalFormFieldModel(BaseModel):
         init=False
         # cascade="save-update",
     )
+
+    permissions = relationship(
+        "DigitalFormFieldPermissionModel",
+        back_populates="form_field",
+        uselist=True,
+        init=True,
+        cascade="save-update"
+    )
     

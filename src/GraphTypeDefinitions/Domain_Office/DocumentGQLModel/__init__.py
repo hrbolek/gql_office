@@ -8,7 +8,11 @@ from .DigitalDocumentGQLModel import (
     
     DigitalSubmissionQuery, DigitalSubmissionMutation,
     SubmissionSectionQuery, SubmissionSectionMutation,
-    SubmissionFieldQuery, DigitalSubmissionFieldMutation
+    SubmissionFieldQuery, DigitalSubmissionFieldMutation,
+
+    DigitalFormFieldPermissionMutation,
+    DigitalFormSectionPermissionMutation,
+    DigitalFormPermissionMutation
 )
 from .DocumentGQLModel import DocumentQuery
 

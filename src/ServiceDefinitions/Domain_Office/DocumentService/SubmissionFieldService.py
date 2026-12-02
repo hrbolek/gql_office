@@ -26,5 +26,5 @@ class SubmissionFieldService(BaseService[IDLoader[DigitalSubmissionFieldModel]])
 
     @classmethod
     async def getLoader(cls, ctx: ServiceContext) -> IDLoader[DigitalSubmissionFieldModel]:
-        return ctx.loaders.DigitalSubmissionSectionModel
+        return ctx.loaders.DigitalSubmissionFieldModel
     

@@ -75,6 +75,22 @@ class DigitalFormSectionModel(BaseModel):
         cascade="save-update",
     )
 
+    form = relationship(
+        "DigitalFormModel",
+        primaryjoin="DigitalFormModel.id==DigitalFormSectionModel.form_id",
+        # back_populates="sections",
+        uselist=False,
+        init=False
+    )
+
+    permissions = relationship(
+        "DigitalFormSectionPermissionModel",
+        back_populates="form_section",
+        uselist=True,
+        init=True,
+        cascade="save-update"
+    )
+    
     # @property
     # def parent(self) -> Optional[object]:
     #     """

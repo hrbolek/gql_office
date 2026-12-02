@@ -55,7 +55,7 @@ class SubmissionService(BaseService[IDLoader[DigitalSubmissionModel]]):
     async def FindRequest(cls, ctx: ServiceContext, submission_id: uuid.UUID) -> typing.Optional[RequestModel]:
         request_loader = ctx.loaders.RequestModel
 
-        request_rows = await request_loader.filter(active_submission_id=submission_id)
+        request_rows = await request_loader.filter_by(active_submission_id=submission_id)
         request_rows = list(request_rows)
         if request_rows:
             request_row = request_rows[0]

@@ -1,3 +1,3 @@
-from .RequestGQLModel import RequestQueries, RequestMutations
-from .HistoryGQLModel import HistoryQueries, HistoryMutations
+from .RequestGQLModel import RequestQueries, RequestMutations, RequestGQLModel
+from .HistoryGQLModel import HistoryQueries, HistoryMutations, HistoryGQLModel
 from .RequestTypeGQLModel import RequestTypeQueries, RequestTypeMutations

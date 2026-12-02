@@ -129,7 +129,9 @@ class BaseService(typing.Generic[T]):
     async def Update(cls, ctx: ServiceContext, entity, extraValues=None) -> typing.Any:
         extraValues = extraValues or {}
         loader = await cls.getLoader(ctx)
+        
         result = await loader.update(entity=entity, extraValues=extraValues)
+        print(f"BaseService.Update\nsource={entity}\nresult={result}", entity.id, type(entity.id))
         return result
     
     @classmethod
@@ -203,14 +205,13 @@ Examples:
 """
         try:
             result = await coroutine
-            return await cls.call_callback(OK, result=result)
+            return await cls.call_callback(OK, result)
 
         except sqlalchemy.exc.SQLAlchemyError as e:
             return await cls.call_callback(
                 Error,
                 msg=f"Database error: {e} code({getattr(e, 'code', 'unknown')})",
                 exception=e,
-                exception_type=type(e).__name__,
                 code = getattr(e, 'code', 'unknown')
             )
 
@@ -220,10 +221,15 @@ Examples:
                 msg=f"Service error: {e} code({e.code})",
                 exception=e,
                 code=e.code,
-                exception_type=type(e).__name__,
             )
 
         except Exception as e:
+            print(f"ERR\tresult = {result}")
+            print(f"ERR\tOK = {OK}")
+            print(f"ERR\tError = {Error}")
+            for origin in traceback.extract_tb(e.__traceback__):
+                print(f"ERR\t{origin.filename}:{origin.lineno}")
+
             origin = traceback.extract_tb(e.__traceback__)[-1]
             code = getattr(e, "code", "unknown")
 
@@ -231,16 +237,16 @@ Examples:
                 Error,
                 msg=f"{origin.filename}:{origin.lineno} => {type(e).__name__}: {e} code({code})",
                 exception=e,
-                exception_type=type(e).__name__,
                 filename=origin.filename,
                 lineno=origin.lineno,
                 code=code,
             )
 
     @classmethod
-    async def call_callback(cls, callback, **kwargs):
+    async def call_callback(cls, callback, *args, **kwargs):
+        print(f"call_callback\n{args}\n{kwargs}")
         safe_kwargs = filter_kwargs_for_callable(callback, kwargs)
-        result = callback(**safe_kwargs)
+        result = callback(*args, **safe_kwargs)
         return await maybe_await(result)
 
     @classmethod
@@ -253,14 +259,18 @@ Examples:
         msg,
         _input=None,
         _entity=None,
+        exception=None,
+        filename=None,
+        lineno=None,
         extraParams=None,
     ):
         _entity=await maybe_await(
             _entity() if callable(_entity) else _entity
         )
+        location_text = location if filename is None or lineno is None else f"{location} (File {filename}, line {lineno})"
         params = {
             "code": code,
-            "location": location,
+            "location": location_text,
             "msg": msg,
             "_input": _input,
             "_entity": _entity,

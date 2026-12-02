@@ -36,10 +36,13 @@ from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAb
 
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
+from ....ApplicationInfo import ApplicationInfo
 
 DigitalFormSectionGQLModel = typing.Annotated["DigitalFormSectionGQLModel", strawberry.lazy(".DigitalFormSectionGQLModel")]
 DigitalFormGQLModel = typing.Annotated["DigitalFormGQLModel", strawberry.lazy(".DigitalFormGQLModel")]
 DigitalFormFieldPermissionGQLModel = typing.Annotated["DigitalFormFieldPermissionGQLModel", strawberry.lazy(".DigitalFormFieldPermissionGQLModel")]
+DigitalFormSectionPermissionGQLModel = typing.Annotated["DigitalFormSectionPermissionGQLModel", strawberry.lazy(".DigitalFormSectionPermissionGQLModel")]
+DigitalFormPermissionGQLModel = typing.Annotated["DigitalFormPermissionGQLModel", strawberry.lazy(".DigitalFormPermissionGQLModel")]
 
 @createInputs2
 class DigitalFormFieldInputFilter:
@@ -56,48 +59,59 @@ Defines properties of an individual input, including support for computed values
 )
 class DigitalFormFieldGQLModel(BaseGQLModel):
     @classmethod
-    def getLoader(cls, info: strawberry.types.Info):
+    def getLoader(cls, info: ApplicationInfo):
         return getLoadersFromInfo(info).DigitalFormFieldModel
 
     @classmethod
     async def permissions(
         cls, 
         *,
-        info: strawberry.types.Info, 
+        info: ApplicationInfo, 
         id: IDType,
-        state_id: typing.Optional[IDType] = None
+        state_id: typing.Optional[IDType] = None,
+        operation_id: typing.Optional[IDType] = None
     ) -> typing.Set[IDType]:
         """
         Metoda pro vyhodnoceni opravneni pristupu k danemu policku formulare, 
         vraci mnozinu id roli, ktere maji pristup. 
         Pokud jsou definovana opravneni pro pole, vraci se na zaklade nich, pokud nejsou, hledaji se opravneni pro sekci, pokud nejsou, hledaji se opravneni pro formular.
         """
-        from .DigitalFormFieldPermissionGQLModel import DigitalFormFieldPermissionGQLModel
-        loader = DigitalFormFieldPermissionGQLModel.getLoader(info=info)
-        db_rows = await loader.filter_by(form_field_id=id)
-        role_type_ids = set(
-            row.role_type_id for row in db_rows 
-            if (row.role_type_id is not None) and (row.state_id == state_id or state_id is None)
+
+        FormFieldPermissionService = info.ServiceCtx.Services.FormFieldPermissionService
+        result = await FormFieldPermissionService.Permissions(
+            ctx=info.ServiceCtx,
+            id=id,
+            state_id=state_id,
+            operation_id=operation_id
         )
-        if state_id is None:
-            return role_type_ids
-        if role_type_ids:
-            return role_type_ids
-        field_loader = cls.getLoader(info=info)
-        field_db_row = await field_loader.load(id)
-        assert field_db_row is not None, "Form field not found"
-        if field_db_row is None:
-            return set()
-        form_section_id = field_db_row.form_section_id
-        if form_section_id is None:
-            return set()
+        return result
+         
+        # from .DigitalFormFieldPermissionGQLModel import DigitalFormFieldPermissionGQLModel
+        # loader = DigitalFormFieldPermissionGQLModel.getLoader(info=info)
+        # db_rows = await loader.filter_by(form_field_id=id)
+        # role_type_ids = set(
+        #     row.role_type_id for row in db_rows 
+        #     if (row.role_type_id is not None) and (row.state_id == state_id or state_id is None)
+        # )
+        # if role_type_ids:
+        #     return role_type_ids
+        # field_loader = cls.getLoader(info=info)
+        # field_db_row = await field_loader.load(id)
+        # assert field_db_row is not None, "Form field not found"
+        # if field_db_row is None:
+        #     return set()
+        # form_section_id = field_db_row.form_section_id
+        # if form_section_id is None:
+        #     return set()
         
-        from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
-        return await DigitalFormSectionGQLModel.permissions(
-            info=info,
-            id=form_section_id,
-            state_id=state_id
-        )
+        # from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
+        # result = await DigitalFormSectionGQLModel.permissions(
+        #     info=info,
+        #     id=form_section_id,
+        #     state_id=state_id
+        # )
+        # print(f"DigitalFormFieldGQLModel.permissions: \nfield_id={id}, \nstate_id={state_id}, \noperation_id={operation_id} => \nrole_type_ids={result}")
+        # return result
 
 
     name: typing.Optional[str] = strawberry.field(
@@ -222,25 +236,63 @@ Example: "price * quantity" where "price" and "quantity" reference other fields.
         ]
     )
 
-    # permissions: typing.List["DigitalFormFieldPermissionGQLModel"] = strawberry.field(
-    #     description="Permissions for this form field",
-    #     permission_classes=[
-    #         OnlyForAuthentized
-    #     ],
-    #     resolver=VectorResolver["DigitalFormFieldPermissionGQLModel"](fkey_field_name="form_id", whereType=None)
-    # )
-
     @strawberry.field(
         description=""""Permissions for this form field""",
+        name="permissions",
         permission_classes=[
             OnlyForAuthentized
         ]
     )
-    async def permissions(self, info: strawberry.types.Info) -> typing.List["DigitalFormFieldPermissionGQLModel"]:
+    async def permissions_(self, info: ApplicationInfo) -> typing.List["DigitalFormFieldPermissionGQLModel"]:
         from .DigitalFormFieldPermissionGQLModel import DigitalFormFieldPermissionGQLModel
         loader = DigitalFormFieldPermissionGQLModel.getLoader(info=info)
-        db_rows = await loader.filter_by(form_id=self.id)
+        db_rows = await loader.filter_by(form_field_id=self.id)
         return [DigitalFormFieldPermissionGQLModel.from_dataclass(row) for row in db_rows]
+
+    @strawberry.field(
+        description=""
+    )
+    async def section_permissions(self, info: ApplicationInfo) -> typing.List[
+        DigitalFormSectionPermissionGQLModel
+    ]:
+        if self.form_section_id is None:
+            return []
+        
+        from .DigitalFormSectionPermissionGQLModel import DigitalFormSectionPermissionGQLModel
+        FormSectionPermissionService = info.ServiceCtx.Services.FormSectionPermissionService
+        
+        permissions = await FormSectionPermissionService.SectionPermissions(
+            ctx=info.ServiceCtx,
+            id=self.form_section_id,
+            state_id=None,
+            operation_id=None
+        )
+
+        return [
+            DigitalFormSectionPermissionGQLModel.from_dataclass(row)
+            for row in permissions
+        ]
+    
+    @strawberry.field(
+        description=""
+    )
+    async def form_permissions(self, info: ApplicationInfo) -> typing.List["DigitalFormPermissionGQLModel"]:
+        if self.form_id is None:
+            return []
+        
+        from .DigitalFormPermissionGQLModel import DigitalFormPermissionGQLModel
+        FormPermissionService = info.ServiceCtx.Services.FormPermissionService
+        permissions = await FormPermissionService.FormPermissions(
+            ctx=info.ServiceCtx,
+            id=self.form_id,
+            state_id=None,
+            operation_id=None,
+        )
+
+        return [
+            DigitalFormPermissionGQLModel.from_dataclass(row)
+            for row in permissions
+        ]
 
 @strawberry.type(
     description=""
@@ -322,47 +374,47 @@ class DigitalFormFieldUpdateGQLModel:
     lastchange: datetime.datetime = strawberry.field(description="timestamp for concurrent update")
     name: typing.Optional[str] = strawberry.field(
         description="variable name", 
-        default=None
+        default=strawberry.UNSET
     )
     label: typing.Optional[str] = strawberry.field(
         description="label - visual description", 
-        default=None
+        default=strawberry.UNSET
     )
     label_en: typing.Optional[str] = strawberry.field(
         description="label - visual description", 
-        default=None
+        default=strawberry.UNSET
     )
     description: typing.Optional[str] = strawberry.field(
         description="description - visual placeholder", 
-        default=None
+        default=strawberry.UNSET
     )
     required: typing.Optional[bool] = strawberry.field(
         description="", 
-        default=None
+        default=strawberry.UNSET
     )
     order: typing.Optional[int] = strawberry.field(
         description="", 
-        default=None
+        default=strawberry.UNSET
     )
     computed: typing.Optional[int] = strawberry.field(
         description="", 
-        default=None
+        default=strawberry.UNSET
     )
     type_id: typing.Optional[IDType] = strawberry.field(
         description="id of the field type",
-        default=None
+        default=strawberry.UNSET
     )
     formula: typing.Optional[str] = strawberry.field(
         description="for client computation, usage depends on typeId", 
-        default=None
+        default=strawberry.UNSET
     )
     backend_formula: typing.Optional[str] = strawberry.field(
         description="for backend computation, usage depends on typeId", 
-        default=None
+        default=strawberry.UNSET
     )
     flatten_formula: typing.Optional[str] = strawberry.field(
         description="for client and backend computation, usage depends on typeId", 
-        default=None
+        default=strawberry.UNSET
     )
 
     form_section_id: strawberry.Private[IDType] = strawberry.UNSET
@@ -376,14 +428,14 @@ class DigitalFormFieldDeleteGQLModel:
     lastchange: datetime.datetime = strawberry.field(description="timestamp for concurrent update")
 
 
-# async def digital_form_field_insert_internal(self, info: strawberry.types.Info, form_field: DigitalFormFieldInsertGQLModel):
+# async def digital_form_field_insert_internal(self, info: ApplicationInfo, form_field: DigitalFormFieldInsertGQLModel):
 #     return await Insert[DigitalFormFieldGQLModel].DoItSafeWay(info=info, entity=form_field)
-
 @strawberry.interface(
     description="set of mutations"
 )
 class DigitalFormFieldMutations:
     from .DigitalFormGQLModel import DigitalFormGQLModel
+
     @strawberry.mutation(
         description="""Insert a DigitalFormField""",
         permission_classes=[
@@ -392,7 +444,7 @@ class DigitalFormFieldMutations:
         extensions=[
             UserAccessControlExtension[InsertError, DigitalFormFieldGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[InsertError, DigitalFormFieldGQLModel](),
@@ -405,32 +457,35 @@ class DigitalFormFieldMutations:
     )
     async def digital_form_field_insert(
         self,
-        info: strawberry.types.Info,
-        form_field: typing.Annotated[DigitalFormFieldInsertGQLModel, strawberry.argument(description="form field attributes to be inserted")],
+        info: ApplicationInfo,
+        form_field: typing.Annotated[
+            DigitalFormFieldInsertGQLModel,
+            strawberry.argument(
+                description="form field attributes to be inserted"
+            )
+        ],
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[DigitalFormFieldGQLModel, InsertError[DigitalFormFieldGQLModel]]:
+        DigitalFormFieldService = info.ServiceCtx.Services.FormFieldService 
+
         form_field.rbacobject_id = rbacobject_id
-        # from .DigitalFormSectionGQLModel import DigitalFormSectionGQLModel
-        # modelinstance = await form_field.intoModel(info=info)
 
-        # if modelinstance.form_id is None:
-        #     section_id = modelinstance.form_section_id
-        #     form_id = None
-        #     loader = DigitalFormSectionGQLModel.getLoader(info=info)
-        #     while form_id is None:
-        #         section = await loader.load(section_id)
-        #         assert section is not None, f"badly defined section_id and / or field_id"
-        #         form_id = section.form_id
-        #         section_id = section.section_id
-        #         if form_id:
-        #             break
-        #     modelinstance.form_id = form_id
+        return await DigitalFormFieldService.ExecuteServiceMethod(
+            DigitalFormFieldService.Create(
+                ctx=info.ServiceCtx,
+                entity=form_field
+            ),
+            Error=DigitalFormFieldService.CreateErrorCallback(
+                ErrorClass=InsertError[DigitalFormFieldGQLModel],
+                code="bb1e0da7-c2e2-4e6b-becb-099b5d904425",
+                location="digital_form_field_insert",
+                _input=form_field
+            ),
+            OK=DigitalFormFieldGQLModel.from_dataclass
+        )
 
-        return await Insert[DigitalFormFieldGQLModel].DoItSafeWay(info=info, entity=form_field)
-        # return await digital_form_field_insert_internal(self, info=info, form_field=form_field)
-    
     @strawberry.mutation(
         description="""Update a DigitalFormField""",
         permission_classes=[
@@ -439,7 +494,7 @@ class DigitalFormFieldMutations:
         extensions=[
             UserAccessControlExtension[UpdateError, DigitalFormFieldGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[UpdateError, DigitalFormFieldGQLModel](),
@@ -449,36 +504,76 @@ class DigitalFormFieldMutations:
     )
     async def digital_form_field_update(
         self,
-        info: strawberry.types.Info,
-        form_field: typing.Annotated[DigitalFormFieldUpdateGQLModel, strawberry.argument(description="form field attributes to be updated")],
+        info: ApplicationInfo,
+        form_field: typing.Annotated[
+            DigitalFormFieldUpdateGQLModel,
+            strawberry.argument(
+                description="form field attributes to be updated"
+            )
+        ],
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Union[DigitalFormFieldGQLModel, UpdateError[DigitalFormFieldGQLModel]]:
-        return await Update[DigitalFormFieldGQLModel].DoItSafeWay(info=info, entity=form_field)
-    
+        DigitalFormFieldService = info.ServiceCtx.Services.FormFieldService
+
+        return await DigitalFormFieldService.ExecuteServiceMethod(
+            DigitalFormFieldService.Update(
+                ctx=info.ServiceCtx,
+                entity=form_field
+            ),
+            Error=DigitalFormFieldService.CreateErrorCallback(
+                ErrorClass=UpdateError[DigitalFormFieldGQLModel],
+                code="e2ad4f24-0654-4f73-8a16-74340ebcb375",
+                location="digital_form_field_update",
+                _input=form_field,
+                _entity=DigitalFormFieldGQLModel.from_dataclass(db_row)
+            ),
+            OK=DigitalFormFieldGQLModel.from_dataclass
+        )
+
     @strawberry.mutation(
         description="""Delete a DigitalFormField""",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
-            UserAccessControlExtension[UpdateError, DigitalFormFieldGQLModel](
+            UserAccessControlExtension[DeleteError, DigitalFormFieldGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
-            UserRoleProviderExtension[UpdateError, DigitalFormFieldGQLModel](),
-            RbacProviderExtension[UpdateError, DigitalFormFieldGQLModel](),
-            LoadDataExtension[UpdateError, DigitalFormFieldGQLModel]()
+            UserRoleProviderExtension[DeleteError, DigitalFormFieldGQLModel](),
+            RbacProviderExtension[DeleteError, DigitalFormFieldGQLModel](),
+            LoadDataExtension[DeleteError, DigitalFormFieldGQLModel]()
         ]
     )
     async def digital_form_field_delete(
         self,
-        info: strawberry.types.Info,
-        form_field: typing.Annotated[DigitalFormFieldDeleteGQLModel, strawberry.argument(description="id and lastchange of form field to be deleted")],
+        info: ApplicationInfo,
+        form_field: typing.Annotated[
+            DigitalFormFieldDeleteGQLModel,
+            strawberry.argument(
+                description="id and lastchange of form field to be deleted"
+            )
+        ],
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[DigitalFormFieldGQLModel]]:
-        return await Delete[DigitalFormFieldGQLModel].DoItSafeWay(info=info, entity=form_field)
+        DigitalFormFieldService = info.ServiceCtx.Services.FormFieldService
+
+        return await DigitalFormFieldService.ExecuteServiceMethod(
+            DigitalFormFieldService.Delete(
+                ctx=info.ServiceCtx,
+                entity=form_field
+            ),
+            Error=DigitalFormFieldService.CreateErrorCallback(
+                ErrorClass=DeleteError[DigitalFormFieldGQLModel],
+                code="7d404c14-dcf0-4790-a8da-565c818fc852",
+                location="digital_form_field_delete",
+                _input=form_field,
+                _entity=DigitalFormFieldGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
+        )

@@ -13,6 +13,12 @@ from src.DBDefinitions import (
     DigitalSubmissionFieldModel,
     DigitalSubmissionSectionModel,
     DigitalSubmissionModel,
+
+    DigitalFormFieldPermissionModel,
+    DigitalFormSectionPermissionModel,
+    DigitalFormPermissionModel,
+
+
     DocumentModel,
     DocumentTypeModel,
     ElectronicDocumentModel,
@@ -50,6 +56,10 @@ async def initDB(asyncSessionMaker, filename="./systemdata.json"):
             DigitalFormSectionModel,
             DigitalFormFieldModel,
 
+            DigitalFormFieldPermissionModel,
+            DigitalFormSectionPermissionModel,
+            DigitalFormPermissionModel,
+            
             DigitalSubmissionModel,
             DigitalSubmissionSectionModel,
             DigitalSubmissionFieldModel,

@@ -5,7 +5,8 @@ from uoishelpers.gqlpermissions import OnlyForAuthentized
 from uoishelpers.resolvers import (
     getLoadersFromInfo, 
     createInputs,
-
+    createInputs2,
+    
     InsertError, 
     Insert, 
     UpdateError, 
@@ -21,6 +22,13 @@ from ..BaseGQLModel import IDType
 
 EventInvitationInputFilter = typing.Annotated["EventInvitationInputFilter", strawberry.lazy("src.GraphTypeDefinitions.Domain_Office.EventGQLModel.EventInvitationGQLModel")]
 EventInvitationGQLModel = typing.Annotated["EventInvitationGQLModel", strawberry.lazy("src.GraphTypeDefinitions.Domain_Office.EventGQLModel.EventInvitationGQLModel")]
+
+@createInputs2
+class UserInvitationInputFilter:
+    id: IDType
+    event_id: IDType
+    user_id: IDType
+    state_id: IDType
 
 @strawberry.federation.type(extend=True, keys=["id"])
 class UserGQLModel:
@@ -47,5 +55,5 @@ class UserGQLModel:
         permission_classes=[
             OnlyForAuthentized
         ],
-        resolver=VectorResolver[EventInvitationGQLModel](fkey_field_name="user_id", whereType=EventInvitationInputFilter)
+        resolver=VectorResolver[EventInvitationGQLModel](fkey_field_name="user_id", whereType=UserInvitationInputFilter)
     )

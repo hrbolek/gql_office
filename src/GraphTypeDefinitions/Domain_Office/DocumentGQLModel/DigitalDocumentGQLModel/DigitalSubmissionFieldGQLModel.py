@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 import dataclasses
 import datetime
 import typing
@@ -31,8 +32,10 @@ from uoishelpers.gqlpermissions.RbacInsertProviderExtension import RbacInsertPro
 from uoishelpers.gqlpermissions.UserRoleProviderExtension import UserRoleProviderExtension
 from uoishelpers.gqlpermissions.UserAccessControlExtension import UserAccessControlExtension
 from uoishelpers.gqlpermissions.UserAbsoluteAccessControlExtension import UserAbsoluteAccessControlExtension
+from uoishelpers.gqlpermissions.StatefulPermissionAccessControlExtension import StatefulPermissionAccessControlExtension
 
 from src.GraphTypeDefinitions.BaseGQLModel import BaseGQLModel, IDType
+from ....ApplicationInfo import ApplicationInfo
 
 DigitalFormFieldGQLModel = typing.Annotated["DigitalFormFieldGQLModel", strawberry.lazy(".DigitalFormFieldGQLModel")]
 DigitalSubmissionGQLModel = typing.Annotated["DigitalSubmissionGQLModel", strawberry.lazy(".DigitalSubmissionGQLModel")]
@@ -68,8 +71,26 @@ Links the user's provided value with the corresponding submission field."""
 )
 class DigitalSubmissionFieldGQLModel(BaseGQLModel):
     @classmethod
-    def getLoader(cls, info: strawberry.types.Info):
+    def getLoader(cls, info: ApplicationInfo):
         return getLoadersFromInfo(info).DigitalSubmissionFieldModel
+
+    @classmethod
+    async def permissions(
+        cls, 
+        *,
+        info: ApplicationInfo, 
+        source: "DigitalSubmissionFieldGQLModel",
+        operation_id: typing.Optional[IDType] = None,
+        **kwargs
+    ) -> typing.Set[IDType]:
+        from .DigitalFormFieldGQLModel import DigitalFormFieldGQLModel
+        result = await DigitalFormFieldGQLModel.permissions(
+            info=info,
+            id=source.field_id,
+            state_id=source.state_id,
+            operation_id=operation_id
+        )
+        return result
 
     path: typing.Optional[str] = strawberry.field(
         description="aka materialized path",
@@ -82,6 +103,9 @@ class DigitalSubmissionFieldGQLModel(BaseGQLModel):
         description="""Digital Field Response value typed by a user""",
         permission_classes=[
             OnlyForAuthentized
+        ],
+        extensions=[
+            StatefulPermissionAccessControlExtension.read()
         ]
     )
 
@@ -195,15 +219,15 @@ class DigitalSubmissionFieldInsertGQLModel(InputModelMixin):
 class DigitalSubmissionFieldUpdateGQLModel:
     id: IDType = strawberry.field(description="primary key")
     lastchange: datetime.datetime = strawberry.field(description="timestamp for concurrent update")
-    value: typing.Optional[str] = strawberry.field(description="value of the field", default=None)
-    type_id: typing.Optional[IDType] = strawberry.field(description="type id of the field", default=None)
+    value: typing.Optional[str] = strawberry.field(description="value of the field", default=strawberry.UNSET)
+    type_id: typing.Optional[IDType] = strawberry.field(description="type id of the field", default=strawberry.UNSET)
     
 @strawberry.input(description="DigitalSubmissionField insert parameter description")
 class DigitalSubmissionFieldDeleteGQLModel:
     id: IDType = strawberry.field(description="primary key")
     lastchange: datetime.datetime = strawberry.field(description="timestamp for concurrent update")
 
-# def field_into_dbmodel(self, info: strawberry.types.Info, submission_field: DigitalSubmissionFieldInsertGQLModel):
+# def field_into_dbmodel(self, info: ApplicationInfo, submission_field: DigitalSubmissionFieldInsertGQLModel):
 #     loader = DigitalSubmissionFieldGQLModel.getLoader(info)
 #     Model = loader.getModel()
 #     submission_field_dict = strawberry.asdict(submission_field)
@@ -211,14 +235,16 @@ class DigitalSubmissionFieldDeleteGQLModel:
 #     return result
 
 
-# async def digital_submission_field_insert_internal(self, info: strawberry.types.Info, submission_field: DigitalSubmissionFieldInsertGQLModel):
+# async def digital_submission_field_insert_internal(self, info: ApplicationInfo, submission_field: DigitalSubmissionFieldInsertGQLModel):
 #     return await Insert[DigitalSubmissionFieldGQLModel].DoItSafeWay(info=info, entity=submission_field)
+
 
 @strawberry.interface(
     description="Digital submission mutations"
 )
 class DigitalSubmissionFieldMutation:
     from .DigitalSubmissionGQLModel import DigitalSubmissionGQLModel
+
     @strawberry.mutation(
         description="""Insert a DigitalSubmissionField""",
         permission_classes=[
@@ -227,7 +253,7 @@ class DigitalSubmissionFieldMutation:
         extensions=[
             UserAccessControlExtension[InsertError, DigitalSubmissionFieldGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[InsertError, DigitalSubmissionFieldGQLModel](),
@@ -240,25 +266,46 @@ class DigitalSubmissionFieldMutation:
     )
     async def digital_submission_field_insert(
         self,
-        info: strawberry.types.Info,
-        submission_field: typing.Annotated[DigitalSubmissionFieldInsertGQLModel, strawberry.argument(description="submission field attributes, to be inserted")],
+        info: ApplicationInfo,
+        submission_field: typing.Annotated[
+            DigitalSubmissionFieldInsertGQLModel,
+            strawberry.argument(
+                description="submission field attributes, to be inserted"
+            )
+        ],
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
-    ) -> typing.Union[DigitalSubmissionFieldGQLModel, InsertError[DigitalSubmissionFieldGQLModel]]:
-        return await Insert[DigitalSubmissionFieldGQLModel].DoItSafeWay(info=info, entity=submission_field)
-    
+    ) -> typing.Union[
+        DigitalSubmissionFieldGQLModel,
+        InsertError[DigitalSubmissionFieldGQLModel]
+    ]:
+        SubmissionFieldService = info.ServiceCtx.Services.SubmissionFieldService
+
+        return await SubmissionFieldService.ExecuteServiceMethod(
+            SubmissionFieldService.Create(
+                ctx=info.ServiceCtx,
+                entity=submission_field
+            ),
+            Error=SubmissionFieldService.CreateErrorCallback(
+                ErrorClass=InsertError[DigitalSubmissionFieldGQLModel],
+                code="59cf7499-3e9f-4e78-a0f0-469fa857fbdb",
+                location="digital_submission_field_insert",
+                _input=submission_field
+            ),
+            OK=DigitalSubmissionFieldGQLModel.from_dataclass
+        )
+
     @strawberry.mutation(
         description="""Update a DigitalSubmissionField""",
         permission_classes=[
             OnlyForAuthentized
         ],
         extensions=[
-            UserAccessControlExtension[UpdateError, DigitalSubmissionFieldGQLModel](
-                roles=[
-                    "procesní administrátor", 
-                ]
-            ),
+            StatefulPermissionAccessControlExtension[
+                UpdateError,
+                DigitalSubmissionFieldGQLModel
+            ].write(),
             UserRoleProviderExtension[UpdateError, DigitalSubmissionFieldGQLModel](),
             RbacProviderExtension[UpdateError, DigitalSubmissionFieldGQLModel](),
             LoadDataExtension[UpdateError, DigitalSubmissionFieldGQLModel]()
@@ -266,14 +313,38 @@ class DigitalSubmissionFieldMutation:
     )
     async def digital_submission_field_update(
         self,
-        info: strawberry.types.Info,
-        submission_field: typing.Annotated[DigitalSubmissionFieldUpdateGQLModel, strawberry.argument(description="submission field attributes, to be updated")],
+        info: ApplicationInfo,
+        submission_field: typing.Annotated[
+            DigitalSubmissionFieldUpdateGQLModel,
+            strawberry.argument(
+                description="submission field attributes, to be updated"
+            )
+        ],
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
-    ) -> typing.Union[DigitalSubmissionFieldGQLModel, UpdateError[DigitalSubmissionFieldGQLModel]]:
-        return await Update[DigitalSubmissionFieldGQLModel].DoItSafeWay(info=info, entity=submission_field)
-    
+    ) -> typing.Union[
+        DigitalSubmissionFieldGQLModel,
+        UpdateError[DigitalSubmissionFieldGQLModel]
+    ]:
+        SubmissionFieldService = info.ServiceCtx.Services.SubmissionFieldService
+        if isinstance(submission_field.id, str):
+            submission_field.id = uuid.UUID(submission_field.id)  
+        return await SubmissionFieldService.ExecuteServiceMethod(
+            SubmissionFieldService.Update(
+                ctx=info.ServiceCtx,
+                entity=submission_field
+            ),
+            Error=SubmissionFieldService.CreateErrorCallback(
+                ErrorClass=UpdateError[DigitalSubmissionFieldGQLModel],
+                code="c026fd20-6dbf-477a-88c6-505ad88a1619",
+                location="digital_submission_field_update",
+                _input=submission_field,
+                _entity=DigitalSubmissionFieldGQLModel.from_dataclass(db_row)
+            ),
+            OK=DigitalSubmissionFieldGQLModel.from_dataclass
+        )
+
     @strawberry.mutation(
         description="""Delete a DigitalSubmissionField""",
         permission_classes=[
@@ -282,7 +353,7 @@ class DigitalSubmissionFieldMutation:
         extensions=[
             UserAccessControlExtension[DeleteError, DigitalSubmissionFieldGQLModel](
                 roles=[
-                    "procesní administrátor", 
+                    "procesní administrátor",
                 ]
             ),
             UserRoleProviderExtension[DeleteError, DigitalSubmissionFieldGQLModel](),
@@ -292,10 +363,30 @@ class DigitalSubmissionFieldMutation:
     )
     async def digital_submission_field_delete(
         self,
-        info: strawberry.types.Info,
-        submission_field: typing.Annotated[DigitalSubmissionFieldDeleteGQLModel, strawberry.argument(description="id and lastchange of submission field, to be deleted")],
+        info: ApplicationInfo,
+        submission_field: typing.Annotated[
+            DigitalSubmissionFieldDeleteGQLModel,
+            strawberry.argument(
+                description="id and lastchange of submission field, to be deleted"
+            )
+        ],
         db_row: typing.Any,
         rbacobject_id: IDType,
         user_roles: typing.List[dict],
     ) -> typing.Optional[DeleteError[DigitalSubmissionFieldGQLModel]]:
-        return await Delete[DigitalSubmissionFieldGQLModel].DoItSafeWay(info=info, entity=submission_field)
+        SubmissionFieldService = info.ServiceCtx.Services.SubmissionFieldService
+
+        return await SubmissionFieldService.ExecuteServiceMethod(
+            SubmissionFieldService.Delete(
+                ctx=info.ServiceCtx,
+                entity=submission_field
+            ),
+            Error=SubmissionFieldService.CreateErrorCallback(
+                ErrorClass=DeleteError[DigitalSubmissionFieldGQLModel],
+                code="a6dd60c8-1fdb-4e92-943d-f587e274b86d",
+                location="digital_submission_field_delete",
+                _input=submission_field,
+                _entity=DigitalSubmissionFieldGQLModel.from_dataclass(db_row)
+            ),
+            OK=lambda result: None
+        )

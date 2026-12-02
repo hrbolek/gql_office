@@ -13,7 +13,11 @@ from .DocumentGQLModel import (
     DigitalSubmissionQuery, DigitalSubmissionMutation,
     SubmissionSectionQuery,
     SubmissionFieldQuery,
-    DocumentQuery
+    DocumentQuery,
+
+    DigitalFormFieldPermissionMutation,
+    DigitalFormSectionPermissionMutation,
+    DigitalFormPermissionMutation
 )
 
 from .EventGQLModel import (
@@ -99,6 +103,10 @@ class Mutation_Domain_Office(
     DigitalSubmissionMutation,
     DigitalSubmissionFieldMutation,
     SubmissionSectionMutation,
+
+    DigitalFormFieldPermissionMutation,
+    DigitalFormSectionPermissionMutation,
+    DigitalFormPermissionMutation,
 
     RequestMutations, 
     RequestTypeMutations, 
